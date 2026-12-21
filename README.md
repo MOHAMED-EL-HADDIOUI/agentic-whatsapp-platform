@@ -248,12 +248,13 @@ try { python -m predylics.whatsapp.smoke --send } finally { Remove-Item Env:WHAT
   - `alembic upgrade head`, `alembic check`, `alembic downgrade 0003`, `alembic upgrade head`: **PASS**.
   - `docker compose config --quiet`, `docker build`: **PASS** (verified non-root UID `10001` and zero `.pdf`/`.env` files in image).
   - `terraform -chdir=infra fmt -check -recursive`, `init -backend=false`, `validate`: **PASS**.
-- **Implemented but not live-verified:** Live Meta WhatsApp Cloud API delivery, live NVIDIA/TokenRouter inference, local `faster-whisper` French model weights, concrete GCS SDK client wiring.
-- **Documented / proposed:** Cloud Run worker provisioning, Cloud SQL PostgreSQL 17 deployment, Cloud Run migration job, Cloud Monitoring/Alerting setup, manual `deploy.yml` execution.
+- **Implemented but not live-verified / incomplete for cloud runtime:** Live Meta WhatsApp Cloud API delivery, live NVIDIA/TokenRouter inference, local `faster-whisper` French model weights, and a concrete `google-cloud-storage` SDK implementation of `CloudObjectClient` (only the `CloudObjectStorage` adapter + protocol is implemented and tested with an in-memory fake).
+- **Documented / proposed:** Cloud Run worker provisioning, Cloud SQL PostgreSQL 17 deployment, Cloud Run migration job, Cloud Monitoring/Alerting setup, Secret Manager version bootstrap, and manual `deploy.yml` execution.
 - **Not implemented:** Formal healthcare regulatory compliance (HDS/GDPR/HIPAA), OIDC/MFA doctor identity federation, multi-region HA.
+- **GitHub-hosted CI note:** All CI checks passed locally. GitHub Actions run `50868965118` on `main` triggered cleanly but did not start jobs due to a GitHub account billing/spending-limit restriction on private repositories.
 
 ---
 
 ## 13. Design & Reference Documentation
 
-[Architecture](docs/architecture.md) · [Requirements](docs/requirements-analysis.md) · [Fixture Mapping](docs/data-mapping.md) · [Implementation Plan](docs/implementation-plan.md) · [Production Readiness](docs/PRODUCTION_READINESS.md) · [Deployment Guide](docs/DEPLOYMENT_GUIDE.md) · [Security Review](docs/SECURITY_REVIEW.md) · [CI/CD](docs/CI_CD.md) · [Terraform](infra/README.md)
+[Submission Summary](docs/SUBMISSION_SUMMARY.md) · [Requirements Traceability](docs/REQUIREMENTS_TRACEABILITY.md) · [Demo Guide](docs/DEMO_GUIDE.md) · [Architecture](docs/architecture.md) · [Deployment Guide](docs/DEPLOYMENT_GUIDE.md) · [Security Review](docs/SECURITY_REVIEW.md) · [Production Readiness](docs/PRODUCTION_READINESS.md) · [CI/CD](docs/CI_CD.md) · [Terraform](infra/README.md) · [Fixture Mapping](docs/data-mapping.md) · [Implementation Plan](docs/implementation-plan.md)

@@ -28,11 +28,20 @@ terraform -chdir=infra init -backend=false
 terraform -chdir=infra validate
 ```
 
-## Proposed Secret Population & Plan Commands (Not Executed)
+## Proposed Secret Manager Bootstrap & Plan Commands (Not Executed)
 
-Populate secret versions out-of-band before planning/applying in a real GCP project:
+> **Important:** `infra/main.tf` intentionally creates Secret Manager **secret containers only** (no `google_secret_manager_secret_version` resources) so secret values never enter Git or Terraform state. Because Cloud Run references `version = "latest"`, initial secret versions must exist before Cloud Run creates its first revision. Also note that `MEDICAL_STORAGE_BACKEND = "gcs"` requires wiring a concrete `google-cloud-storage` implementation of `CloudObjectClient` into `predylics.storage.store.build_storage()` before production medical uploads are enabled on Cloud Run.
+
+Two-step bootstrap sequence for a real GCP project:
 
 ```powershell
-# Example only — supply real values privately, never commit them
+# Step 1: Create only the Secret Manager containers (no values in Terraform)
+terraform -chdir=infra apply -target=google_secret_manager_secret.app -var="project_id=<project>" -var="container_image=<image>"
+
+# Step 2: Populate initial secret versions out-of-band (never commit values)
 printf '%s' '<value>' | gcloud secrets versions add predylics-staging-whatsapp-app-secret --data-file=-
+# Repeat for whatsapp-access-token, whatsapp-verify-token, message-encryption-key, postgres-password
+
+# Step 3: Plan and apply the full infrastructure (including Cloud Run)
+terraform -chdir=infra plan -var="project_id=<project>" -var="container_image=<image>"
 ```

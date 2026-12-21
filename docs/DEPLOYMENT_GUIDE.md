@@ -61,13 +61,14 @@ flowchart LR
 2. Create an Artifact Registry Docker repository and push an immutable image digest.
 3. Configure Terraform remote state (GCS bucket with versioning + uniform access).
 4. Provision a private Cloud SQL PostgreSQL 17 instance and run `alembic upgrade head` via a dedicated Cloud Run Job before serving traffic.
-5. Populate Secret Manager versions out-of-band (never via Terraform `.tfvars` in Git):
+5. Bootstrap Secret Manager containers first (`terraform apply -target=google_secret_manager_secret.app`) and populate initial secret versions out-of-band via `gcloud secrets versions add` (never via `.tfvars` in Git) so Cloud Run's `version = "latest"` references resolve on first revision:
    - `WHATSAPP_ACCESS_TOKEN`
    - `WHATSAPP_VERIFY_TOKEN`
    - `WHATSAPP_APP_SECRET`
    - `MESSAGE_ENCRYPTION_KEY`
    - `POSTGRES_PASSWORD`
    - Optional (only when `enable_nvidia_ai=true` or `enable_tokenrouter_ai=true`): `NVIDIA_API_KEY`, `TOKENROUTER_API_KEY`
+6. Before activating `MEDICAL_STORAGE_BACKEND=gcs` on Cloud Run, add a concrete `google-cloud-storage` SDK implementation of `CloudObjectClient` to `predylics.storage.store.build_storage()` (only the `CloudObjectStorage` adapter and protocol are currently implemented and tested with an in-memory fake).
 
 ### Terraform Workflow (`infra/`)
 
