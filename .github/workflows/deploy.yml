@@ -1,0 +1,87 @@
+name: Deploy GCP (Manual Approval Required)
+
+# Manual deployment workflow only. Never runs on pull requests or automatic pushes.
+# Requires configuring GitHub Environment protection ("production") and GCP Workload Identity
+# Federation (no long-lived service-account JSON keys).
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment (staging or prod)
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - prod
+      apply_terraform:
+        description: Apply Terraform changes (leave false for plan-only dry run)
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Build & Deploy via Workload Identity Federation
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate required repository variables
+        run: |
+          for var in GCP_PROJECT_ID GCP_REGION GCP_WIF_PROVIDER GCP_DEPLOY_SERVICE_ACCOUNT GCP_ARTIFACT_REPO; do
+            if [ -z "${!var}" ]; then
+              echo "Missing GitHub environment variable: $var"
+              exit 1
+            fi
+          done
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          GCP_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          GCP_ARTIFACT_REPO: ${{ vars.GCP_ARTIFACT_REPO }}
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
+
+      - name: Build and push immutable container image
+        id: image
+        run: |
+          IMAGE="${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_ARTIFACT_REPO }}/predylics:${{ github.sha }}"
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Terraform init and plan
+        working-directory: infra
+        run: |
+          terraform init
+          terraform plan \
+            -var="project_id=${{ vars.GCP_PROJECT_ID }}" \
+            -var="region=${{ vars.GCP_REGION }}" \
+            -var="environment=${{ inputs.environment }}" \
+            -var="container_image=${{ steps.image.outputs.digest }}" \
+            -out=tfplan
+
+      - name: Terraform apply (explicitly opted in)
+        if: ${{ inputs.apply_terraform }}
+        working-directory: infra
+        run: terraform apply -auto-approve tfplan

@@ -1,0 +1,18 @@
+# Default-deny build context: exclude .env, .git, .venv, tests, PDFs, Terraform state, caches.
+**
+!pyproject.toml
+!src/
+!src/**/*.py
+!migrations/
+!migrations/**/*.py
+!migrations/script.py.mako
+!migrations/versions/.gitkeep
+!alembic.ini
+# Explicitly ensure no PDFs, secrets, caches, or local data ever enter the build context.
+**/*.pdf
+**/*.env
+**/*.env.*
+**/*.pem
+**/*.key
+**/__pycache__/
+**/*.py[cod]
