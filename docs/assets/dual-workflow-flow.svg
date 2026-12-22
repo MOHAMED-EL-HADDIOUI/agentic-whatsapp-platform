@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 410" width="1200" height="410" role="img" aria-label="Predylics Dual Isolated WhatsApp Architecture">
+  <defs>
+    <linearGradient id="archBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070C17"/>
+      <stop offset="100%" stop-color="#0D1628"/>
+    </linearGradient>
+    <filter id="orbGlow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="3.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <!-- Animated flow paths -->
+    <path id="lane1In" d="M 196 116 L 266 116"/>
+    <path id="lane1Mid" d="M 442 116 L 512 116"/>
+    <path id="lane1Out" d="M 738 116 L 808 116"/>
+    <path id="lane1Dispatch" d="M 984 116 L 1034 116"/>
+
+    <path id="lane2In" d="M 196 298 L 266 298"/>
+    <path id="lane2Mid" d="M 442 298 L 512 298"/>
+    <path id="lane2Out" d="M 738 298 L 808 298"/>
+    <path id="lane2Dispatch" d="M 984 298 L 1034 298"/>
+  </defs>
+
+  <rect x="2" y="2" width="1196" height="406" rx="18" fill="url(#archBg)" stroke="#1E293B" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="34" y="38" fill="#F1F5F9" font-family="'Segoe UI', Inter, system-ui, sans-serif" font-size="16" font-weight="700">Dual-Lane Transactional Runtime</text>
+  <text x="34" y="57" fill="#94A3B8" font-family="'Segoe UI', Inter, system-ui, sans-serif" font-size="12">One hardened FastAPI + PostgreSQL 17 inbox/outbox spine · Two strictly isolated business workflows</text>
+
+  <!-- LANE 1: PIOLET -->
+  <rect x="24" y="76" width="1152" height="110" rx="14" fill="#0A1E1E" fill-opacity="0.55" stroke="#10B981" stroke-opacity="0.35"/>
+  <text x="42" y="96" fill="#34D399" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="0.8">WORKFLOW 1 · PIOLET CONSTRUCTION ORDERING (TEXT + VOICE + OPTIONAL BOUNDED AI)</text>
+
+  <!-- Node 1.1 -->
+  <rect x="42" y="106" width="154" height="64" rx="10" fill="#0F1F2E" stroke="#10B981" stroke-opacity="0.55"/>
+  <text x="119" y="131" text-anchor="middle" fill="#F8FAFC" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700">WhatsApp Ingress</text>
+  <text x="119" y="149" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', monospace" font-size="10">HMAC-SHA256 · Dedup</text>
+
+  <!-- Node 1.2 -->
+  <rect x="266" y="106" width="176" height="64" rx="10" fill="#0F1F2E" stroke="#10B981" stroke-opacity="0.55"/>
+  <text x="354" y="131" text-anchor="middle" fill="#F8FAFC" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700">French STT &amp; Parser</text>
+  <text x="354" y="149" text-anchor="middle" fill="#6EE7B7" font-family="'JetBrains Mono', monospace" font-size="10">Whisper FR · Optional LLM</text>
+
+  <!-- Node 1.3 -->
+  <rect x="512" y="106" width="226" height="64" rx="10" fill="#0F1F2E" stroke="#10B981" stroke-opacity="0.7"/>
+  <text x="625" y="131" text-anchor="middle" fill="#F8FAFC" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700">Deterministic Quote Engine</text>
+  <text x="625" y="149" text-anchor="middle" fill="#A7F3D0" font-family="'JetBrains Mono', monospace" font-size="10">Decimal Area · Cents · Row Lock</text>
+
+  <!-- Node 1.4 -->
+  <rect x="808" y="106" width="176" height="64" rx="10" fill="#0F1F2E" stroke="#10B981" stroke-opacity="0.55"/>
+  <text x="896" y="131" text-anchor="middle" fill="#F8FAFC" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700">Transactional Outbox</text>
+  <text x="896" y="149" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', monospace" font-size="10">Active Quote Guard</text>
+
+  <!-- Node 1.5 -->
+  <rect x="1034" y="106" width="124" height="64" rx="10" fill="#0C2C26" stroke="#34D399" stroke-width="1.3"/>
+  <text x="1096" y="131" text-anchor="middle" fill="#ECFDF5" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700">WhatsApp Reply</text>
+  <text x="1096" y="149" text-anchor="middle" fill="#6EE7B7" font-family="'JetBrains Mono', monospace" font-size="10">Quote / Confirm</text>
+
+  <!-- Lane 1 Connectors -->
+  <g stroke="#10B981" stroke-opacity="0.45" stroke-width="2" fill="none">
+    <line x1="196" y1="138" x2="266" y2="138"/>
+    <line x1="442" y1="138" x2="512" y2="138"/>
+    <line x1="738" y1="138" x2="808" y2="138"/>
+    <line x1="984" y1="138" x2="1034" y2="138"/>
+  </g>
+  <circle cy="138" r="4" fill="#34D399" filter="url(#orbGlow)">
+    <animate attributeName="cx" values="196;266" dur="1.4s" repeatCount="indefinite"/>
+  </circle>
+  <circle cy="138" r="4" fill="#34D399" filter="url(#orbGlow)">
+    <animate attributeName="cx" values="442;512" dur="1.4s" begin="0.35s" repeatCount="indefinite"/>
+  </circle>
+  <circle cy="138" r="4" fill="#34D399" filter="url(#orbGlow)">
+    <animate attributeName="cx" values="738;808" dur="1.4s" begin="0.7s" repeatCount="indefinite"/>
+  </circle>
+  <circle cy="138" r="4" fill="#34D399" filter="url(#orbGlow)">
+    <animate attributeName="cx" values="984;1034" dur="1.4s" begin="1.05s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- ZERO-AI ISOLATION FIREWALL -->
+  <line x1="34" y1="210" x2="1166" y2="210" stroke="#F43F5E" stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="8 6"/>
+  <rect x="394" y="196" width="412" height="28" rx="14" fill="#250D17" stroke="#F43F5E" stroke-opacity="0.7"/>
+  <text x="600" y="214" text-anchor="middle" fill="#FDA4AF" font-family="'JetBrains Mono', Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.6">AST-ENFORCED ZERO-AI ISOLATION BOUNDARY (NO LLM / NO STT)</text>
+
+  <!-- LANE 2: MEDICAL -->
+  <rect x="24" y="236" width="1152" height="148" rx="14" fill="#0A172B" fill-opacity="0.65" stroke="#38BDF8" stroke-opacity="0.35"/>
+  <text x="42" y="256" fill="#38BDF8" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="0.8">WORKFLOW 2 · SECURE MEDICAL DOCUMENT AUTOMATION (100% DETERMINISTIC · PRIVATE VAULT)</text>
+
+  <!-- Node 2.1 -->
+  <rect x="42" y="268" width="154" height="64" rx="10" fill="#0F1F34" stroke="#38BDF8" stroke-opacity="0.55"/>
+  <text x="119" y="293" text-anchor="middle" fill="#F8FAFC" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700">Verified Sender</text>
+  <text x="119" y="311" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', monospace" font-size="10">E.164 -&gt; Patient</text>
+
+  <!-- Node 2.2 -->
+  <rect x="266" y="268" width="176" height="64" rx="10" fill="#0F1F34" stroke="#38BDF8" stroke-opacity="0.55"/>
+  <text x="354" y="293" text-anchor="middle" fill="#F8FAFC" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700">PDF Hardening</text>
+  <text x="354" y="311" text-anchor="middle" fill="#7DD3FC" font-family="'JetBrains Mono', monospace" font-size="10">%PDF · SHA-256 · ID Match</text>
+
+  <!-- Node 2.3 -->
+  <rect x="512" y="268" width="226" height="64" rx="10" fill="#0F1F34" stroke="#38BDF8" stroke-opacity="0.7"/>
+  <text x="625" y="293" text-anchor="middle" fill="#F8FAFC" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700">Doctor Grant + Vault</text>
+  <text x="625" y="311" text-anchor="middle" fill="#BAE6FD" font-family="'JetBrains Mono', monospace" font-size="10">Explicit Auth · Opaque UUID</text>
+
+  <!-- Node 2.4 -->
+  <rect x="808" y="268" width="176" height="64" rx="10" fill="#0F1F34" stroke="#38BDF8" stroke-opacity="0.55"/>
+  <text x="896" y="293" text-anchor="middle" fill="#F8FAFC" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700">7-Point Revalidation</text>
+  <text x="896" y="311" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', monospace" font-size="10">UNKNOWN-Safe Outbox</text>
+
+  <!-- Node 2.5 -->
+  <rect x="1034" y="268" width="124" height="64" rx="10" fill="#0B253A" stroke="#38BDF8" stroke-width="1.3"/>
+  <text x="1096" y="293" text-anchor="middle" fill="#F0F9FF" font-family="'Segoe UI', sans-serif" font-size="12" font-weight="700">PDF Dispatch</text>
+  <text x="1096" y="311" text-anchor="middle" fill="#7DD3FC" font-family="'JetBrains Mono', monospace" font-size="10">Same Thread Only</text>
+
+  <!-- Lane 2 Connectors -->
+  <g stroke="#38BDF8" stroke-opacity="0.45" stroke-width="2" fill="none">
+    <line x1="196" y1="300" x2="266" y2="300"/>
+    <line x1="442" y1="300" x2="512" y2="300"/>
+    <line x1="738" y1="300" x2="808" y2="300"/>
+    <line x1="984" y1="300" x2="1034" y2="300"/>
+  </g>
+  <circle cy="300" r="4" fill="#38BDF8" filter="url(#orbGlow)">
+    <animate attributeName="cx" values="196;266" dur="1.7s" repeatCount="indefinite"/>
+  </circle>
+  <circle cy="300" r="4" fill="#38BDF8" filter="url(#orbGlow)">
+    <animate attributeName="cx" values="442;512" dur="1.7s" begin="0.42s" repeatCount="indefinite"/>
+  </circle>
+  <circle cy="300" r="4" fill="#38BDF8" filter="url(#orbGlow)">
+    <animate attributeName="cx" values="738;808" dur="1.7s" begin="0.85s" repeatCount="indefinite"/>
+  </circle>
+  <circle cy="300" r="4" fill="#38BDF8" filter="url(#orbGlow)">
+    <animate attributeName="cx" values="984;1034" dur="1.7s" begin="1.27s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Footer audit bar inside Lane 2 -->
+  <text x="42" y="364" fill="#64748B" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5">
+    PostgreSQL Immutability Triggers: <tspan fill="#94A3B8">audit_events · quotes · registrations · prescriptions · authorizations · reports</tspan>  |  <tspan fill="#38BDF8">No blind retry on timeout (UNKNOWN -&gt; Doctor Reconcile)</tspan>
+  </text>
+</svg>

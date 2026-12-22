@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Predylics — Agentic WhatsApp Platform">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#060A13"/>
+      <stop offset="55%" stop-color="#0C1424"/>
+      <stop offset="100%" stop-color="#09111E"/>
+    </linearGradient>
+    <radialGradient id="glowEmerald" cx="22%" cy="28%" r="48%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowCyan" cx="82%" cy="72%" r="46%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="titleGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="55%" stop-color="#A7F3D0"/>
+      <stop offset="100%" stop-color="#7DD3FC"/>
+    </linearGradient>
+    <linearGradient id="borderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.55"/>
+      <stop offset="50%" stop-color="#334155" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="scanLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="dotGrid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#334155" opacity="0.45"/>
+    </pattern>
+    <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <clipPath id="cardClip">
+      <rect x="2" y="2" width="1196" height="316" rx="20"/>
+    </clipPath>
+    <path id="pioletPath" d="M 742 124 L 832 124 L 860 98 L 946 98"/>
+    <path id="medicalPath" d="M 742 198 L 832 198 L 860 224 L 946 224"/>
+  </defs>
+
+  <g clip-path="url(#cardClip)">
+    <!-- Background -->
+    <rect width="1200" height="320" fill="url(#bg)"/>
+    <rect width="1200" height="320" fill="url(#dotGrid)"/>
+    <rect width="1200" height="320" fill="url(#glowEmerald)"/>
+    <rect width="1200" height="320" fill="url(#glowCyan)"/>
+
+    <!-- Subtle top animated shimmer line -->
+    <rect x="-320" y="0" width="320" height="3" fill="url(#scanLine)">
+      <animate attributeName="x" from="-320" to="1200" dur="5.5s" repeatCount="indefinite"/>
+    </rect>
+
+    <!-- Left Brand Emblem -->
+    <g transform="translate(56, 52)">
+      <rect x="0" y="0" width="52" height="52" rx="14" fill="#0F1D32" stroke="#10B981" stroke-opacity="0.55" stroke-width="1.5"/>
+      <!-- Signal + Shield geometry -->
+      <path d="M26 11 L39 16.5 V26.5 C39 34 33.4 39.8 26 42 C18.6 39.8 13 34 13 26.5 V16.5 Z" fill="#10B981" fill-opacity="0.16" stroke="#34D399" stroke-width="1.8"/>
+      <path d="M21 26.5 L24.6 30 L32 22.5" fill="none" stroke="#E2E8F0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Status pill next to emblem -->
+      <g transform="translate(68, 12)">
+        <rect x="0" y="0" width="234" height="28" rx="14" fill="#0D2229" stroke="#10B981" stroke-opacity="0.45" stroke-width="1"/>
+        <circle cx="16" cy="14" r="4" fill="#10B981">
+          <animate attributeName="opacity" values="1;0.35;1" dur="2.2s" repeatCount="indefinite"/>
+        </circle>
+        <circle cx="16" cy="14" r="4" fill="none" stroke="#10B981" stroke-width="1.5">
+          <animate attributeName="r" values="4;10" dur="2.2s" repeatCount="indefinite"/>
+          <animate attributeName="opacity" values="0.75;0" dur="2.2s" repeatCount="indefinite"/>
+        </circle>
+        <text x="30" y="18.5" fill="#A7F3D0" font-family="'Segoe UI', Inter, system-ui, sans-serif" font-size="11.5" font-weight="600" letter-spacing="0.9">META SANDBOX REHEARSED</text>
+      </g>
+    </g>
+
+    <!-- Main Title & Tagline -->
+    <g transform="translate(56, 152)">
+      <text x="0" y="0" fill="url(#titleGrad)" font-family="'Segoe UI', Inter, system-ui, sans-serif" font-size="48" font-weight="800" letter-spacing="-1">Predylics</text>
+      <text x="0" y="34" fill="#CBD5E1" font-family="'Segoe UI', Inter, system-ui, sans-serif" font-size="18.5" font-weight="500">Agentic WhatsApp Platform · Deterministic Core</text>
+      <text x="0" y="64" fill="#94A3B8" font-family="'Segoe UI', Inter, system-ui, sans-serif" font-size="13.5">
+        Transactional PostgreSQL 17 inbox/outbox powering <tspan fill="#34D399" font-weight="600">PIOLET Ordering</tspan> and <tspan fill="#38BDF8" font-weight="600">Zero-AI Medical PDFs</tspan>.
+      </text>
+    </g>
+
+    <!-- Bottom Tech Pills -->
+    <g transform="translate(56, 246)" font-family="'JetBrains Mono', Consolas, monospace" font-size="11.5" font-weight="600">
+      <rect x="0" y="0" width="98" height="28" rx="8" fill="#111C30" stroke="#334155"/>
+      <text x="49" y="18" text-anchor="middle" fill="#E2E8F0">Python 3.12</text>
+
+      <rect x="108" y="0" width="84" height="28" rx="8" fill="#111C30" stroke="#334155"/>
+      <text x="150" y="18" text-anchor="middle" fill="#E2E8F0">FastAPI</text>
+
+      <rect x="202" y="0" width="122" height="28" rx="8" fill="#111C30" stroke="#334155"/>
+      <text x="263" y="18" text-anchor="middle" fill="#E2E8F0">PostgreSQL 17</text>
+
+      <rect x="334" y="0" width="136" height="28" rx="8" fill="#0B2229" stroke="#10B981" stroke-opacity="0.5"/>
+      <text x="402" y="18" text-anchor="middle" fill="#6EE7B7">228 Tests Pass</text>
+
+      <rect x="480" y="0" width="112" height="28" rx="8" fill="#111C30" stroke="#38BDF8" stroke-opacity="0.45"/>
+      <text x="536" y="18" text-anchor="middle" fill="#7DD3FC">GCP + Docker</text>
+    </g>
+
+    <!-- Right Animated Pipeline Console -->
+    <g>
+      <rect x="656" y="34" width="500" height="252" rx="16" fill="#09101D" fill-opacity="0.92" stroke="#1E293B" stroke-width="1.4"/>
+      <!-- Console Header -->
+      <rect x="656" y="34" width="500" height="32" rx="16" fill="#0F172A"/>
+      <rect x="656" y="50" width="500" height="16" fill="#0F172A"/>
+      <circle cx="678" cy="50" r="4.5" fill="#EF4444" opacity="0.8"/>
+      <circle cx="694" cy="50" r="4.5" fill="#F59E0B" opacity="0.8"/>
+      <circle cx="710" cy="50" r="4.5" fill="#10B981" opacity="0.8"/>
+      <text x="730" y="54" fill="#64748B" font-family="'JetBrains Mono', Consolas, monospace" font-size="11">webhook -&gt; inbox/outbox -&gt; isolated workflows</text>
+
+      <!-- Left Node: HMAC Webhook -->
+      <rect x="676" y="106" width="66" height="110" rx="10" fill="#111E33" stroke="#334155" stroke-width="1.2"/>
+      <text x="709" y="148" text-anchor="middle" fill="#E2E8F0" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5" font-weight="700">HMAC</text>
+      <text x="709" y="164" text-anchor="middle" fill="#94A3B8" font-family="'JetBrains Mono', Consolas, monospace" font-size="9.5">SHA-256</text>
+      <text x="709" y="182" text-anchor="middle" fill="#34D399" font-family="'JetBrains Mono', Consolas, monospace" font-size="9">INBOX</text>
+
+      <!-- Static Wires -->
+      <path d="M 742 124 L 832 124 L 860 98 L 946 98" fill="none" stroke="#10B981" stroke-opacity="0.35" stroke-width="2"/>
+      <path d="M 742 198 L 832 198 L 860 224 L 946 224" fill="none" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="2"/>
+
+      <!-- Isolation Divider -->
+      <line x1="756" y1="161" x2="1136" y2="161" stroke="#F43F5E" stroke-opacity="0.4" stroke-width="1" stroke-dasharray="5 5"/>
+      <rect x="782" y="152" width="128" height="18" rx="9" fill="#230E18" stroke="#F43F5E" stroke-opacity="0.5"/>
+      <text x="846" y="164.5" text-anchor="middle" fill="#FDA4AF" font-family="'JetBrains Mono', Consolas, monospace" font-size="9" font-weight="700">STRICT AI BOUNDARY</text>
+
+      <!-- Animated Signal Pulses -->
+      <circle r="4.5" fill="#34D399" filter="url(#softGlow)">
+        <animateMotion dur="2.6s" repeatCount="indefinite">
+          <mpath href="#pioletPath"/>
+        </animateMotion>
+      </circle>
+      <circle r="4.5" fill="#38BDF8" filter="url(#softGlow)">
+        <animateMotion dur="3.1s" repeatCount="indefinite" begin="0.8s">
+          <mpath href="#medicalPath"/>
+        </animateMotion>
+      </circle>
+
+      <!-- Top Target Card: PIOLET -->
+      <rect x="946" y="76" width="192" height="72" rx="10" fill="#0B2220" stroke="#10B981" stroke-opacity="0.65" stroke-width="1.2"/>
+      <text x="960" y="96" fill="#34D399" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5" font-weight="700">PIOLET ORDERS</text>
+      <text x="960" y="114" fill="#E2E8F0" font-family="'JetBrains Mono', Consolas, monospace" font-size="10">7 m² STD -&gt; 3 pcs</text>
+      <text x="960" y="131" fill="#A7F3D0" font-family="'JetBrains Mono', Consolas, monospace" font-size="10">27,60 € · Atomic Lock</text>
+      <circle cx="1124" cy="92" r="3.5" fill="#10B981">
+        <animate attributeName="opacity" values="0.3;1;0.3" dur="2.6s" repeatCount="indefinite"/>
+      </circle>
+
+      <!-- Bottom Target Card: MEDICAL -->
+      <rect x="946" y="176" width="192" height="90" rx="10" fill="#0B1B2E" stroke="#38BDF8" stroke-opacity="0.65" stroke-width="1.2"/>
+      <text x="960" y="196" fill="#38BDF8" font-family="'JetBrains Mono', Consolas, monospace" font-size="10.5" font-weight="700">MEDICAL VAULT</text>
+      <text x="960" y="214" fill="#E2E8F0" font-family="'JetBrains Mono', Consolas, monospace" font-size="10">ZERO-AI · E.164 ID</text>
+      <text x="960" y="231" fill="#BAE6FD" font-family="'JetBrains Mono', Consolas, monospace" font-size="10">SHA-256 + Doctor Grant</text>
+      <text x="960" y="248" fill="#7DD3FC" font-family="'JetBrains Mono', Consolas, monospace" font-size="9.5">P01 -&gt; ordonnance-P01</text>
+      <circle cx="1124" cy="192" r="3.5" fill="#38BDF8">
+        <animate attributeName="opacity" values="0.3;1;0.3" dur="3.1s" repeatCount="indefinite"/>
+      </circle>
+    </g>
+  </g>
+
+  <!-- Outer Crisp Frame -->
+  <rect x="2" y="2" width="1196" height="316" rx="20" fill="none" stroke="url(#borderGrad)" stroke-width="1.5"/>
+</svg>
