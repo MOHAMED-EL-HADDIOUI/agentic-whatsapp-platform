@@ -14,6 +14,10 @@ from predylics.orders.service import euros, panels
             Draft(product="STD", amount=Decimal(7), unit="area"),
         ),
         (
+            "Il me faut 7 m carrés de plaques standard.",
+            Draft(product="STD", amount=Decimal(7), unit="area"),
+        ),
+        (
             "Non, finalement cinq plaques hydrofuges grand format",
             Draft(product="HYD", amount=Decimal(5), unit="pieces"),
         ),

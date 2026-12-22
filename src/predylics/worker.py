@@ -113,7 +113,7 @@ async def run(
             local = LocalSpeech.from_model(speech_model, speech_model)
             effective_speech = WhatsAppAudioTranscriber(
                 wa_client,
-                local.recognize,
+                local._recognize,
                 max_bytes=config.whatsapp_audio_max_bytes,
                 source_name="faster_whisper",
             )

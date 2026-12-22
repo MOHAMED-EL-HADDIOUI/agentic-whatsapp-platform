@@ -243,16 +243,19 @@ try { python -m predylics.whatsapp.smoke --send } finally { Remove-Item Env:WHAT
 ### Verified in Phase 2.8–2.9 + Live Meta WhatsApp Sandbox Rehearsal
 
 - **Implemented and tested (offline + PostgreSQL 17):**
-  - `pytest -q` (disposable PostgreSQL 17): **226 passed, 1 skipped** (182 unit + 44 PostgreSQL integration tests; 1 opt-in live smoke test skipped).
+  - `pytest -q` (disposable PostgreSQL 17): **228 passed, 1 skipped** (184 unit + 44 PostgreSQL integration tests; 1 opt-in live smoke test skipped).
   - `ruff check .`, `ruff format --check .`, `pip check`: **PASS**.
   - `alembic upgrade head`, `alembic check`, `alembic downgrade 0003`, `alembic upgrade head`: **PASS**.
   - `docker compose config --quiet`, `docker build`: **PASS** (verified non-root UID `10001` and zero `.pdf`/`.env` files in image).
   - `terraform -chdir=infra fmt -check -recursive`, `init -backend=false`, `validate`: **PASS**.
+- **Local French Speech-to-Text (`faster-whisper`) Verification:**
+  - Installed `faster-whisper==1.2.1` (`pip install -e ".[dev,speech]"`) with local `Systran/faster-whisper-base` (int8 CPU) weights in gitignored `speech-models/fr/`.
+  - Verified end-to-end `WhatsAppAudioTranscriber` -> Ogg/Opus validation -> FFmpeg 16 kHz mono WAV -> direct PCM-to-`float32` `numpy` decoding -> `LocalSpeech.from_model` -> `interpret()` -> deterministic PIOLET calculation (`"Il me faut 7 mètres carrés de plaques standard."` -> `STD`, `3 panels`, `27,60 €`).
 - **Live Meta WhatsApp Cloud API Sandbox Rehearsal (Redacted, Synthetic Fixtures Only):**
   - Verified live HTTPS webhook challenge (`GET /webhooks/whatsapp` -> `200 OK`) and `whatsapp_business_account` `messages` subscription via Meta Cloud API + Cloudflare Tunnel.
   - **PIOLET (Exercise 1):** Texted `Il me faut 7 m² de plaques standard` -> received **Devis 1** (`3 pièces STD`, `27,60 €`); changed to `5 pièces HYD` -> invalidated Devis 1, rejected stale `Je valide le devis 1` and user-injected price text, issued **Devis 2** (`5 pièces HYD`, `74,00 €`); confirmed `Je valide le devis 2` -> received `Votre commande est confirmée !` (`HYD: 12 -> 7`, `STD: 40`, 1 order/reservation, all 7 outbound replies confirmed `delivered` via 21 live Meta status webhook receipts).
   - **Medical PDF Automation (Exercise 2 — synthetic P01/P02 only):** Registered synthetic patient `P01`, uploaded (`pending`) and explicitly authorized `ordonnance-P01.pdf` through `/api/medical/*`. Sent `bilan-P02.pdf` over WhatsApp -> downloaded from Meta Graph API, rejected deterministically (`identity_match=rejected`, `reason=patient_identifier_mismatch`, 0 deliveries). Sent `bilan-P01.pdf` -> matched `P01`, uploaded & sent `prescription.pdf` (`ordonnance-P01.pdf`) back in the same WhatsApp thread (`Delivery.status=SENT`, `Outbox.state=delivered`, 1 receipt, 1 delivery).
-- **Implemented but not live-verified:** Live NVIDIA/TokenRouter inference, local `faster-whisper` French model weights, live WhatsApp audio notes, and a concrete `google-cloud-storage` SDK implementation of `CloudObjectClient` (only the `CloudObjectStorage` adapter + protocol is implemented and tested with an in-memory fake).
+- **Implemented but not live-verified:** Live NVIDIA/TokenRouter inference, live Meta WhatsApp voice-note transport (local `faster-whisper` Ogg/Opus voice-to-quote pipeline verified offline), and a concrete `google-cloud-storage` SDK implementation of `CloudObjectClient` (only the `CloudObjectStorage` adapter + protocol is implemented and tested with an in-memory fake).
 - **Documented / proposed:** Cloud Run worker provisioning, Cloud SQL PostgreSQL 17 deployment, Cloud Run migration job, Cloud Monitoring/Alerting setup, Secret Manager version bootstrap, and manual `deploy.yml` execution.
 - **Not implemented:** Formal healthcare regulatory compliance (HDS/GDPR/HIPAA), OIDC/MFA doctor identity federation, multi-region HA.
 - **GitHub-hosted CI note:** All CI checks passed locally. GitHub Actions run `50868965118` on `main` triggered cleanly but did not start jobs due to a GitHub account billing/spending-limit restriction on private repositories.

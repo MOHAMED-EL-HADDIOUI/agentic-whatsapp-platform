@@ -47,7 +47,7 @@ NUMBERS = _cardinals()
 NUMBER = re.compile(
     r"(?<!\w)(?:-?\d+(?:[.,]\d+)?|" + "|".join(sorted(NUMBERS, key=len, reverse=True)) + r")(?!\w)"
 )
-AREA = re.compile(r"\b(?:m2|m 2|metres? carres?)\b")
+AREA = re.compile(r"\b(?:m2|m 2|m carres?|metres? carres?)\b")
 PIECES = re.compile(r"\b(?:pieces?|plaques?|panneaux?|unites?|pcs?)\b")
 CONFIRM = re.compile(r"je valide le devis (?:(?:n°|no |numero |n ) *)?(.+)")
 

@@ -40,6 +40,7 @@ htmlcov/
 *.mp3
 *.m4a
 *.amr
+*.mp4
 *.log
 
 # Exclude PDFs except the four synthetic assessment fixtures required at root by AGENTS.md & tests

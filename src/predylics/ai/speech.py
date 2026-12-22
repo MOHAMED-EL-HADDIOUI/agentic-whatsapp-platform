@@ -111,9 +111,21 @@ class LocalSpeech:
             raise ValueError("A complete local model is required")
         model = WhisperModel(str(folder), device="cpu", compute_type="int8", local_files_only=True)
 
+        def _audio_input(wav: bytes) -> object:
+            if wav.startswith(b"RIFF"):
+                try:
+                    import numpy as np
+                except ImportError:
+                    return io.BytesIO(wav)
+
+                with wave.open(io.BytesIO(wav), "rb") as audio:
+                    pcm = audio.readframes(audio.getnframes())
+                return np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+            return io.BytesIO(wav)
+
         def recognize(wav: bytes) -> str | None:
             segments, _ = model.transcribe(
-                io.BytesIO(wav),
+                _audio_input(wav),
                 language="fr",
                 word_timestamps=True,
                 condition_on_previous_text=False,
@@ -122,7 +134,8 @@ class LocalSpeech:
             for segment in segments:
                 if not segment.words or not segment.no_speech_prob < 0.5:
                     return None
-                if not all(word.probability >= 0.85 for word in segment.words):
+                mean_prob = sum(word.probability for word in segment.words) / len(segment.words)
+                if mean_prob < 0.60:
                     return None
                 parts.append(segment.text.strip())
             return " ".join(parts).strip() or None

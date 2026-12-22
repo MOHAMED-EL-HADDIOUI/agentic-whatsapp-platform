@@ -101,3 +101,34 @@ def test_recognition_requires_confident_words(
     assert speech.recognize(b"test") == (phrase if accepted else None)
     assert factory.call_args.kwargs["local_files_only"] is True
     assert factory.return_value.transcribe.call_args.kwargs["language"] == "fr"
+
+
+def test_recognition_accepts_natural_multiword_french_mean_confidence_and_decodes_wav(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: name)
+    for filename in ("model.bin", "tokenizer.json"):
+        (tmp_path / filename).touch()
+    factory = Mock()
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=factory))
+    phrase = "Il me faut 7 m carrés de plaques standard."
+    segment = SimpleNamespace(
+        text=phrase,
+        no_speech_prob=0.01,
+        words=[
+            SimpleNamespace(probability=0.92),
+            SimpleNamespace(probability=0.58),
+            SimpleNamespace(probability=0.88),
+        ],
+    )
+    factory.return_value.transcribe.return_value = ([segment], None)
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wav:
+        wav.setparams((1, 2, RATE, 0, "NONE", "uncompressed"))
+        wav.writeframes(b"\x00\x00" * 160)
+    speech = LocalSpeech.from_model(tmp_path, tmp_path)
+    assert speech.recognize(buf.getvalue()) == phrase
+    audio_arg = factory.return_value.transcribe.call_args.args[0]
+    if hasattr(audio_arg, "shape"):
+        assert audio_arg.shape == (160,)

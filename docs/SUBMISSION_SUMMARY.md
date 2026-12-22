@@ -44,12 +44,13 @@ Predylics is a modular Python 3.12 / FastAPI / PostgreSQL 17 platform consisting
 
 ## 5. Automated Test, Validation & Live Rehearsal Results
 
-- **Unit tests (`pytest -q --ignore=tests/integration`)**: **182 passed, 1 skipped** (opt-in live smoke test).
-- **PostgreSQL 17 integration tests**: **44 passed** (full suite: **226 passed, 1 skipped, 0 failed**).
+- **Unit tests (`pytest -q --ignore=tests/integration`)**: **184 passed, 1 skipped** (opt-in live smoke test).
+- **PostgreSQL 17 integration tests**: **44 passed** (full suite: **228 passed, 1 skipped, 0 failed**).
 - **Static & dependency checks**: `ruff check .`, `ruff format --check .`, `pip check` — **PASS**.
 - **Migrations**: `alembic upgrade head`, `alembic check` (zero drift), `alembic downgrade 0003`, `alembic upgrade head` — **PASS**.
 - **Docker**: `docker compose config --quiet`, `docker compose --profile simulation config --quiet`, `docker build -t predylics:final-audit .` (UID `10001`, zero `.pdf`/`.env`/dev packages) — **PASS**.
 - **Terraform (`infra/`)**: `terraform fmt -check -recursive`, `init -backend=false`, `validate` — **PASS**.
+- **Local French Speech-to-Text (`faster-whisper`):** Verified `faster-whisper==1.2.1` + `Systran/faster-whisper-base` (int8 CPU) end-to-end on real French Ogg/Opus voice audio through `WhatsAppAudioTranscriber` -> FFmpeg -> `LocalSpeech.from_model` -> `interpret()` -> deterministic `STD` quote (`7 m²` -> `3 panels`, `27,60 €`).
 - **Live Meta WhatsApp Cloud API Sandbox Rehearsal (Redacted, Synthetic Fixtures Only):**
   - **Exercise 1 (PIOLET):** Live webhook -> `7 m² STD` (`Devis 1`, 3 panels, `27,60 €`) -> replacement `5 HYD` (`Devis 1` invalidated, stale confirmation rejected, `Devis 2`, 5 panels, `74,00 €`) -> `Je valide le devis 2` -> `Votre commande est confirmée !` (`HYD: 12 -> 7`, `STD: 40`, all 7 replies confirmed `delivered` via 21 Meta status webhooks).
   - **Exercise 2 (Medical PDF):** Authenticated doctor registered synthetic `P01`, uploaded & authorized `ordonnance-P01.pdf` via `/api/medical/*`. Live `bilan-P02.pdf` rejected (`patient_identifier_mismatch`, 0 deliveries); live `bilan-P01.pdf` triggered `prescription.pdf` (`ordonnance-P01.pdf`) in the same thread (`Delivery.status=SENT`, `Outbox.state=delivered`).
@@ -63,8 +64,8 @@ Predylics is a modular Python 3.12 / FastAPI / PostgreSQL 17 platform consisting
 
 ## 7. Known Limitations & Live Integration Status
 
-- **Live WhatsApp Cloud API:** **LIVE-REHEARSED (Meta Sandbox — Text & PDF)** — Verified end-to-end for PIOLET text ordering and synthetic P01/P02 PDF dispatch via real Meta Graph API webhooks & outbound calls; automated pytest suite remains offline-mocked (live audio notes not live-rehearsed).
-- **Live NVIDIA / TokenRouter AI & local `faster-whisper` weights:** **NOT RUN** in live rehearsal or automated tests (verified via mocked HTTP and FFmpeg decode checks).
+- **Live WhatsApp Cloud API:** **LIVE-REHEARSED (Meta Sandbox — Text & PDF)** — Verified end-to-end for PIOLET text ordering and synthetic P01/P02 PDF dispatch via real Meta Graph API webhooks & outbound calls; automated pytest suite remains offline-mocked (live handset voice note not recorded over Meta transport, though local `faster-whisper` Ogg/Opus voice-to-quote pipeline is verified).
+- **Live NVIDIA / TokenRouter AI:** **NOT RUN** in live rehearsal or automated tests (verified via mocked HTTP and offline config check `predylics.ai.check`).
 - **Concrete GCS SDK client (`google-cloud-storage`):** Not yet installed or wired into `build_storage()`; `CloudObjectStorage` currently implements the verified adapter/protocol over an injected `CloudObjectClient`.
 - **GCP Deployment (`terraform apply`):** **NOT RUN** (local validation only; Secret Manager initial versions must be added out-of-band before Cloud Run applies `version = "latest"`).
 - **GitHub-hosted CI execution (`run 50868965118`):** Blocked by the GitHub account's private-repository billing/spending limit (jobs did not start); all equivalent CI commands passed locally.
