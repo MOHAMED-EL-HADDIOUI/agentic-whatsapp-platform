@@ -121,7 +121,8 @@ jobs:
           docker compose --profile simulation config --quiet
       - name: Build production image (no push)
         run: docker build -t predylics:ci .
-      - name: Verify non-root user and zero PDF/env leakage in image
+      - name: Verify non-root user, GCS SDK packaging, and zero PDF/env leakage in image
         run: |
           test "$(docker run --rm --entrypoint id predylics:ci -u)" = "10001"
+          docker run --rm --entrypoint python predylics:ci -c "from google.cloud import storage; print('GCS SDK available')"
           test -z "$(docker run --rm --entrypoint find predylics:ci /app -name '*.pdf' -o -name '.env*')"

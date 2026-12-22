@@ -44,8 +44,8 @@ Predylics is a modular Python 3.12 / FastAPI / PostgreSQL 17 platform consisting
 
 ## 5. Automated Test, Validation & Live Rehearsal Results
 
-- **Unit tests (`pytest -q --ignore=tests/integration`)**: **188 passed, 1 skipped** (opt-in live smoke test).
-- **PostgreSQL 17 integration tests**: **45 passed** (full suite: **233 passed, 1 skipped, 0 failed**).
+- **Unit tests (`pytest -q --ignore=tests/integration`)**: **190 passed, 1 skipped** (opt-in live smoke test).
+- **PostgreSQL 17 integration tests**: **45 passed** (full suite: **235 passed, 1 skipped, 0 failed**).
 - **Static & dependency checks**: `ruff check .`, `ruff format --check .`, `pip check` — **PASS**.
 - **Migrations**: `alembic upgrade head`, `alembic check` (zero drift), `alembic downgrade 0003`, `alembic upgrade head` — **PASS**.
 - **Docker**: `docker compose config --quiet`, `docker compose --profile simulation config --quiet`, `docker build -t predylics:final-audit .` (UID `10001`, zero `.pdf`/`.env`/dev packages) — **PASS**.

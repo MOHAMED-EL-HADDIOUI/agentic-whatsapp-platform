@@ -2,13 +2,17 @@
 
 import hashlib
 import sys
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
+from pydantic import ValidationError
 
 from predylics.config import Settings
 from predylics.storage.gcs import GoogleCloudStorageClient
 from predylics.storage.store import CloudObjectStorage, StorageError, build_storage
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 class _NotFoundError(Exception):
@@ -152,3 +156,55 @@ def test_build_storage_wires_gcs_sdk_and_fails_closed_when_sdk_missing(
     assert isinstance(built, CloudObjectStorage)
     stored = built.store(b"%PDF-1.4\nok\n%%EOF\n", namespace="reports")
     assert stored.object_version == "1700000001"
+
+
+def test_missing_gcs_credentials_and_missing_bucket_fail_closed_without_fallback(
+    messaging: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Missing bucket name is rejected at configuration validation time.
+    with pytest.raises(ValidationError, match="medical_storage_bucket"):
+        Settings(
+            **{
+                **messaging.model_dump(),
+                "medical_storage_backend": "gcs",
+                "medical_storage_bucket": "",
+            }
+        )
+
+    # Missing ADC credentials must raise StorageError and never fall back to local/anonymous store.
+    class _DefaultCredentialsError(Exception):
+        pass
+
+    def _raise_missing_creds() -> None:
+        raise _DefaultCredentialsError("Could not automatically determine credentials")
+
+    fake_storage_mod = SimpleNamespace(Client=_raise_missing_creds)
+    fake_cloud_mod = ModuleType("google.cloud")
+    fake_cloud_mod.storage = fake_storage_mod  # type: ignore[attr-defined]
+    fake_google_mod = ModuleType("google")
+    fake_google_mod.cloud = fake_cloud_mod  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "google", fake_google_mod)
+    monkeypatch.setitem(sys.modules, "google.cloud", fake_cloud_mod)
+    monkeypatch.setitem(sys.modules, "google.cloud.storage", fake_storage_mod)  # type: ignore[arg-type]
+
+    gcs_settings = messaging.model_copy(
+        update={
+            "medical_storage_backend": "gcs",
+            "medical_storage_bucket": "predylics-private-medical",
+        }
+    )
+    with pytest.raises(StorageError, match="gcs_credentials_unavailable"):
+        build_storage(gcs_settings)
+
+
+def test_dockerfile_and_terraform_align_on_gcs_packaging_and_private_bucket_config() -> None:
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert ".[gcs]" in dockerfile
+
+    tf_main = (ROOT / "infra" / "main.tf").read_text(encoding="utf-8")
+    assert 'name  = "MEDICAL_STORAGE_BACKEND"' in tf_main
+    assert 'value = "gcs"' in tf_main
+    assert 'name  = "MEDICAL_STORAGE_BUCKET"' in tf_main
+    assert "uniform_bucket_level_access = true" in tf_main
+    assert 'public_access_prevention    = "enforced"' in tf_main
+    assert "service_account = google_service_account.runtime.email" in tf_main

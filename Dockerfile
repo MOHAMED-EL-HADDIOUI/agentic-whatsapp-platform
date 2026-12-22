@@ -7,7 +7,7 @@ ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
 COPY pyproject.toml ./
 COPY src/ ./src/
 RUN python -m venv /opt/venv \
-    && /opt/venv/bin/pip install --no-cache-dir . \
+    && /opt/venv/bin/pip install --no-cache-dir ".[gcs]" \
     && find /opt/venv -type d -name "__pycache__" -exec rm -rf {} +
 
 FROM python:3.12-slim AS runtime

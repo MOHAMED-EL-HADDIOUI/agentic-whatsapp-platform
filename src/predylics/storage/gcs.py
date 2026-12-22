@@ -46,7 +46,10 @@ class GoogleCloudStorageClient:
             from google.cloud import storage as gcs_storage
         except ImportError as exc:
             raise StorageError("gcs_sdk_unavailable") from exc
-        self._sdk = gcs_storage.Client()
+        try:
+            self._sdk = gcs_storage.Client()
+        except Exception as exc:
+            raise StorageError("gcs_credentials_unavailable") from exc
 
     def put_private_object(self, bucket: str, key: str, data: bytes, *, sha256_hex: str) -> str:
         bucket_ref = self._sdk.bucket(bucket)
