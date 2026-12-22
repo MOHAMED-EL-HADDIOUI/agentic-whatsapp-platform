@@ -7,8 +7,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from main import create_app
+from predylics.api.dependencies import get_session
 from predylics.config import Settings
-from predylics.db.session import get_session
 from predylics.worker import build_handlers
 
 ROOT = Path(__file__).resolve().parents[2]

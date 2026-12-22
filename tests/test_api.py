@@ -11,8 +11,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
+from predylics.api.dependencies import get_session
 from predylics.config import Settings
-from predylics.db.session import get_session
 
 pytestmark = pytest.mark.asyncio
 
@@ -113,3 +113,12 @@ async def test_http_and_validation_errors(app: FastAPI) -> None:
         response = await client.get("/test-validation", params={"count": "private"})
         assert response.status_code == 422
         assert response.json() == {"detail": "Invalid request"}
+
+
+async def test_request_id_header_propagates_and_sanitizes(app: FastAPI) -> None:
+    async with api_client(app) as client:
+        r1 = await client.get("/health", headers={"X-Request-ID": "trace-abc-42"})
+        assert r1.headers["x-request-id"] == "trace-abc-42"
+        r2 = await client.get("/health", headers={"X-Request-ID": "bad\r\ninjection"})
+        assert r2.headers["x-request-id"] != "bad\r\ninjection"
+        assert len(r2.headers["x-request-id"]) == 36

@@ -5,7 +5,7 @@ import pytest
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from predylics.db.session import get_session
+from predylics.api.dependencies import get_session
 
 
 @pytest.mark.asyncio
