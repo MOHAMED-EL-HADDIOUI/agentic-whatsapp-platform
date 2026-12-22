@@ -9,6 +9,7 @@ from typing import Self
 import httpx
 from pydantic import SecretStr
 
+from predylics.ai.circuit import CircuitBreaker
 from predylics.ai.provider import Extraction, Result
 
 PROMPT = (
@@ -34,6 +35,7 @@ class ChatCompletions:
         *,
         model: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        circuit_breaker: CircuitBreaker | None = None,
     ) -> None:
         model = self.default_model if model is None else model.strip()
         if not key.get_secret_value().strip() or not model:
@@ -41,6 +43,7 @@ class ChatCompletions:
         self._key = key
         self._model = model
         self._transport = transport
+        self._breaker = circuit_breaker or CircuitBreaker()
 
     @classmethod
     def from_environment(cls) -> Self:
@@ -54,28 +57,38 @@ class ChatCompletions:
         return cls(SecretStr(key.strip()), model=model)
 
     async def extract(self, text: str) -> Result:
-        async with httpx.AsyncClient(
-            transport=self._transport or httpx.AsyncHTTPTransport(retries=0, trust_env=False),
-            follow_redirects=False,
-            trust_env=False,
-            timeout=httpx.Timeout(60, connect=10),
-        ) as client:
-            start = time.perf_counter()
-            response = await client.post(
-                self.endpoint,
-                headers={"Authorization": "Bearer " + self._key.get_secret_value()},
-                json={
-                    "model": self._model,
-                    "messages": [
-                        {"role": "system", "content": PROMPT},
-                        {"role": "user", "content": text},
-                    ],
-                    "response_format": {"type": "json_object"},
-                    "stream": False,
-                    "max_tokens": 1536,
-                },
-            )
-            latency = round((time.perf_counter() - start) * 1000)
+        if not self._breaker.allow_request():
+            return Result(503, 0, None, {}, None)
+        try:
+            async with httpx.AsyncClient(
+                transport=self._transport or httpx.AsyncHTTPTransport(retries=0, trust_env=False),
+                follow_redirects=False,
+                trust_env=False,
+                timeout=httpx.Timeout(60, connect=10),
+            ) as client:
+                start = time.perf_counter()
+                response = await client.post(
+                    self.endpoint,
+                    headers={"Authorization": "Bearer " + self._key.get_secret_value()},
+                    json={
+                        "model": self._model,
+                        "messages": [
+                            {"role": "system", "content": PROMPT},
+                            {"role": "user", "content": text},
+                        ],
+                        "response_format": {"type": "json_object"},
+                        "stream": False,
+                        "max_tokens": 1536,
+                    },
+                )
+                latency = round((time.perf_counter() - start) * 1000)
+        except (httpx.HTTPError, TimeoutError):
+            self._breaker.record_failure()
+            raise
+        if response.status_code >= 500 or response.status_code == 429:
+            self._breaker.record_failure()
+        elif response.is_success:
+            self._breaker.record_success()
         model = None
         usage: dict[str, int] = {}
         parsed = None

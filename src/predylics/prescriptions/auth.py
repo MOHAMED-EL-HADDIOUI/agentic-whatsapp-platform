@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import re
 import secrets
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -70,3 +71,30 @@ async def authenticate_doctor(db: AsyncSession, raw_token: str) -> Doctor | None
     if doctor is None or not hmac.compare_digest(doctor.token_hash, digest):
         return None
     return doctor
+
+
+async def get_active_doctor_by_id(db: AsyncSession, doctor_id: UUID) -> Doctor | None:
+    """Resolve an active, unrevoked doctor by internal UUID (used for live session validation)."""
+    return await db.scalar(
+        select(Doctor).where(
+            Doctor.id == doctor_id,
+            Doctor.revoked_at.is_(None),
+            Doctor.role == "doctor",
+        )
+    )
+
+
+def record_doctor_session_event(
+    db: AsyncSession, *, doctor_id: UUID, action: str, outcome: str
+) -> None:
+    """Append an immutable audit record for doctor session login/logout."""
+    db.add(
+        AuditEvent(
+            correlation_id=doctor_id,
+            actor_id=doctor_id,
+            actor_role="doctor",
+            action=action,
+            outcome=outcome,
+            resource_id=doctor_id,
+        )
+    )

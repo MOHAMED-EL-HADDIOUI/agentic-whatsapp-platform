@@ -1,6 +1,7 @@
 """Claim inbound work briefly, prepare outside transactions, then fence completion."""
 
 import asyncio
+import random
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -21,7 +22,9 @@ type Handler = Callable[[Incoming], Awaitable[str | Apply | None]]
 
 
 def backoff(attempt: int) -> datetime:
-    return datetime.now(UTC) + timedelta(seconds=min(300, 2 ** min(attempt, 9)))
+    base = min(300.0, float(2 ** min(attempt, 9)))
+    jittered = min(300.0, max(1.0, base * random.uniform(0.75, 1.25)))
+    return datetime.now(UTC) + timedelta(seconds=jittered)
 
 
 def audit(inbox_id: UUID, action: str, outcome: str) -> AuditEvent:

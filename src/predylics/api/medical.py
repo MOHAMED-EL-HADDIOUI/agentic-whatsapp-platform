@@ -21,9 +21,9 @@ from fastapi import (
     UploadFile,
 )
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from predylics.api.dependencies import get_session
 from predylics.api.doctor_session import (
     SESSION_COOKIE_NAME,
     clear_session_cookie,
@@ -34,19 +34,22 @@ from predylics.api.doctor_session import (
     verify_csrf,
     verify_same_origin,
 )
-from predylics.audit.models import AuditEvent
 from predylics.config import Settings
-from predylics.db.session import get_session
 from predylics.messaging.envelopes import Envelopes
-from predylics.prescriptions.auth import authenticate_doctor, create_doctor
-from predylics.prescriptions.models import (
-    Authorization,
-    Delivery,
-    Doctor,
-    MedicalConfig,
-    Patient,
-    Prescription,
-    Registration,
+from predylics.prescriptions.auth import (
+    authenticate_doctor,
+    create_doctor,
+    get_active_doctor_by_id,
+    record_doctor_session_event,
+)
+from predylics.prescriptions.queries import (
+    get_active_medical_config,
+    get_patient_by_id,
+    get_patient_history_records,
+    list_audit_records,
+    list_deliveries_records,
+    list_patients_with_registration,
+    list_prescriptions_with_authorization,
 )
 from predylics.prescriptions.service import (
     MedicalServiceError,
@@ -270,13 +273,7 @@ async def _resolve_session_doctor(
     claims = decode_session_cookie_value(config, raw_cookie)
     if claims is None:
         return None, None
-    doctor = await session.scalar(
-        select(Doctor).where(
-            Doctor.id == claims.doctor_id,
-            Doctor.revoked_at.is_(None),
-            Doctor.role == "doctor",
-        )
-    )
+    doctor = await get_active_doctor_by_id(session, claims.doctor_id)
     if doctor is None or not hmac.compare_digest(
         token_fingerprint(doctor.token_hash), claims.token_fingerprint
     ):
@@ -413,15 +410,11 @@ async def doctor_session_login(
     except ValueError:
         raise HTTPException(status_code=503, detail="Session encryption not configured") from None
     async with session.begin():
-        session.add(
-            AuditEvent(
-                correlation_id=doc_info.id,
-                actor_id=doc_info.id,
-                actor_role="doctor",
-                action="doctor_session_login",
-                outcome="authenticated",
-                resource_id=doc_info.id,
-            )
+        record_doctor_session_event(
+            session,
+            doctor_id=doc_info.id,
+            action="doctor_session_login",
+            outcome="authenticated",
         )
     set_session_cookie(response, request, sealed)
     response.headers["Cache-Control"] = "no-store"
@@ -454,15 +447,11 @@ async def doctor_session_logout(
         await session.rollback()
     if doc_info is not None:
         async with session.begin():
-            session.add(
-                AuditEvent(
-                    correlation_id=doc_info.id,
-                    actor_id=doc_info.id,
-                    actor_role="doctor",
-                    action="doctor_session_logout",
-                    outcome="logged_out",
-                    resource_id=doc_info.id,
-                )
+            record_doctor_session_event(
+                session,
+                doctor_id=doc_info.id,
+                action="doctor_session_logout",
+                outcome="logged_out",
             )
     clear_session_cookie(response, request)
     response.headers["Cache-Control"] = "no-store"
@@ -494,7 +483,7 @@ async def get_medical_config(
 ) -> MedicalConsoleConfigResponse:
     _ = doctor
     config: Settings = request.app.state.settings
-    row = await session.scalar(select(MedicalConfig).where(MedicalConfig.active.is_(True)))
+    row = await get_active_medical_config(session)
     if row is not None:
         return _config_response(
             config,
@@ -595,29 +584,22 @@ async def create_patient(
 async def list_patients(
     doctor: Annotated[AuthenticatedDoctor, Depends(require_doctor)],
     session: Annotated[AsyncSession, Depends(get_session)],
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
 ) -> list[PatientResponse]:
     _ = doctor
-    patients = (await session.scalars(select(Patient).order_by(Patient.created_at))).all()
-    results: list[PatientResponse] = []
-    for patient in patients:
-        reg = await session.scalar(
-            select(Registration)
-            .where(Registration.patient_id == patient.id, Registration.revoked_at.is_(None))
-            .order_by(Registration.created_at.desc())
-            .limit(1)
+    rows = await list_patients_with_registration(session, limit=limit)
+    return [
+        PatientResponse(
+            patient_id=row.patient_id,
+            patient_key=row.patient_key,
+            registration_id=row.registration_id,
+            whatsapp_e164=row.whatsapp_e164,
+            business_id=row.business_id,
+            active=row.active,
+            created_at=row.created_at,
         )
-        results.append(
-            PatientResponse(
-                patient_id=patient.id,
-                patient_key=patient.patient_key,
-                registration_id=reg.id if reg else None,
-                whatsapp_e164=reg.whatsapp_e164 if reg else None,
-                business_id=reg.business_id if reg else None,
-                active=reg is not None,
-                created_at=patient.created_at,
-            )
-        )
-    return results
+        for row in rows
+    ]
 
 
 @router.put("/patients/{patient_id}/whatsapp", response_model=PatientResponse)
@@ -641,7 +623,9 @@ async def change_patient_whatsapp(
                 codec=codec,
                 settings=config,
             )
-            patient = await session.get_one(Patient, patient_id)
+            patient = await get_patient_by_id(session, patient_id)
+            if patient is None:
+                raise MedicalServiceError("patient_not_found", 404)
     except MedicalServiceError as exc:
         raise _to_http(exc) from None
     return PatientResponse(
@@ -798,50 +782,32 @@ async def list_prescriptions(
     session: Annotated[AsyncSession, Depends(get_session)],
     patient_id: UUID | None = None,
     status: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
 ) -> list[PrescriptionWithPatientSummary]:
     _ = doctor
-    query = (
-        select(Prescription, Patient.patient_key)
-        .join(Patient, Patient.id == Prescription.patient_id)
-        .order_by(Prescription.created_at.desc())
-        .limit(200)
+    rows = await list_prescriptions_with_authorization(
+        session, patient_id=patient_id, status=status, limit=limit
     )
-    if patient_id is not None:
-        query = query.where(Prescription.patient_id == patient_id)
-    rows = (await session.execute(query)).all()
-    results: list[PrescriptionWithPatientSummary] = []
-    for p, patient_key in rows:
-        auth = await session.scalar(
-            select(Authorization)
-            .where(Authorization.prescription_id == p.id)
-            .order_by(Authorization.created_at.desc())
-            .limit(1)
+    return [
+        PrescriptionWithPatientSummary(
+            prescription_id=row.prescription_id,
+            patient_id=row.patient_id,
+            patient_key=row.patient_key,
+            version=row.version,
+            sha256=row.digest.hex(),
+            byte_size=row.byte_size,
+            uploaded_by=row.uploaded_by,
+            authorization_id=row.authorization_id,
+            authorization_status=row.authorization_status,
+            approved_by=row.approved_by,
+            authorized_at=row.authorized_at,
+            revoked_at=row.revoked_at,
+            revocation_reason=row.revocation_reason,
+            superseded_by_prescription_id=row.superseded_by_prescription_id,
+            created_at=row.created_at,
         )
-        auth_status = auth.status if auth else None
-        if status is not None and auth_status != status:
-            continue
-        results.append(
-            PrescriptionWithPatientSummary(
-                prescription_id=p.id,
-                patient_id=p.patient_id,
-                patient_key=patient_key,
-                version=p.version,
-                sha256=p.digest.hex(),
-                byte_size=p.byte_size,
-                uploaded_by=p.uploaded_by,
-                authorization_id=auth.id if auth else None,
-                authorization_status=auth_status,
-                approved_by=auth.approved_by if auth else None,
-                authorized_at=auth.authorized_at if auth else None,
-                revoked_at=auth.revoked_at if auth else None,
-                revocation_reason=auth.revocation_reason if auth else None,
-                superseded_by_prescription_id=(
-                    auth.superseded_by_prescription_id if auth else None
-                ),
-                created_at=p.created_at,
-            )
-        )
-    return results
+        for row in rows
+    ]
 
 
 @router.get("/patients/{patient_id}/history", response_model=PatientHistoryResponse)
@@ -851,52 +817,30 @@ async def get_patient_history(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> PatientHistoryResponse:
     _ = doctor
-    patient = await session.get(Patient, patient_id)
-    if patient is None:
+    history = await get_patient_history_records(session, patient_id)
+    if history is None:
         raise HTTPException(status_code=404, detail="patient_not_found")
-    prescriptions = (
-        await session.scalars(
-            select(Prescription)
-            .where(Prescription.patient_id == patient_id)
-            .order_by(Prescription.version)
-        )
-    ).all()
-    summaries: list[PrescriptionSummary] = []
-    for p in prescriptions:
-        auth = await session.scalar(
-            select(Authorization)
-            .where(Authorization.prescription_id == p.id)
-            .order_by(Authorization.created_at.desc())
-            .limit(1)
-        )
-        summaries.append(
-            PrescriptionSummary(
-                prescription_id=p.id,
-                patient_id=p.patient_id,
-                version=p.version,
-                sha256=p.digest.hex(),
-                byte_size=p.byte_size,
-                uploaded_by=p.uploaded_by,
-                authorization_id=auth.id if auth else None,
-                authorization_status=auth.status if auth else None,
-                approved_by=auth.approved_by if auth else None,
-                authorized_at=auth.authorized_at if auth else None,
-                revoked_at=auth.revoked_at if auth else None,
-                revocation_reason=auth.revocation_reason if auth else None,
-                created_at=p.created_at,
-            )
-        )
-    deliveries = (
-        await session.scalars(
-            select(Delivery)
-            .where(Delivery.patient_id == patient_id)
-            .order_by(Delivery.created_at.desc())
-        )
-    ).all()
     return PatientHistoryResponse(
-        patient_id=patient.id,
-        patient_key=patient.patient_key,
-        prescriptions=summaries,
+        patient_id=history.patient.id,
+        patient_key=history.patient.patient_key,
+        prescriptions=[
+            PrescriptionSummary(
+                prescription_id=row.prescription_id,
+                patient_id=row.patient_id,
+                version=row.version,
+                sha256=row.digest.hex(),
+                byte_size=row.byte_size,
+                uploaded_by=row.uploaded_by,
+                authorization_id=row.authorization_id,
+                authorization_status=row.authorization_status,
+                approved_by=row.approved_by,
+                authorized_at=row.authorized_at,
+                revoked_at=row.revoked_at,
+                revocation_reason=row.revocation_reason,
+                created_at=row.created_at,
+            )
+            for row in history.prescriptions
+        ],
         deliveries=[
             DeliveryResponse(
                 delivery_id=d.id,
@@ -914,7 +858,7 @@ async def get_patient_history(
                 reconciliation_outcome=d.reconciliation_outcome,
                 created_at=d.created_at,
             )
-            for d in deliveries
+            for d in history.deliveries
         ],
     )
 
@@ -925,14 +869,10 @@ async def list_deliveries(
     session: Annotated[AsyncSession, Depends(get_session)],
     patient_id: UUID | None = None,
     status: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
 ) -> list[DeliveryResponse]:
     _ = doctor
-    query = select(Delivery).order_by(Delivery.created_at.desc()).limit(200)
-    if patient_id is not None:
-        query = query.where(Delivery.patient_id == patient_id)
-    if status is not None:
-        query = query.where(Delivery.status == status)
-    rows = (await session.scalars(query)).all()
+    rows = await list_deliveries_records(session, patient_id=patient_id, status=status, limit=limit)
     return [
         DeliveryResponse(
             delivery_id=d.id,
@@ -1000,12 +940,9 @@ async def list_audit_events(
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[AuditRecordResponse]:
     _ = doctor
-    query = select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(limit)
-    if correlation_id is not None:
-        query = query.where(AuditEvent.correlation_id == correlation_id)
-    if action is not None:
-        query = query.where(AuditEvent.action == action)
-    rows = (await session.scalars(query)).all()
+    rows = await list_audit_records(
+        session, correlation_id=correlation_id, action=action, limit=limit
+    )
     return [
         AuditRecordResponse(
             id=row.id,

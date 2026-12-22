@@ -14,8 +14,8 @@ from urllib.parse import urlparse
 import httpx
 
 from predylics.config import Settings
-from predylics.messaging.dispatch import NotSent
 from predylics.messaging.envelopes import Reply
+from predylics.messaging.errors import NotSent
 from predylics.prescriptions.dispatch import DocumentDispatch
 from predylics.prescriptions.handler import MediaFetchError
 

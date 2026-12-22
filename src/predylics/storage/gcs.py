@@ -7,7 +7,7 @@ generations to prevent silent overwrites or stale reads.
 
 from typing import Protocol
 
-from predylics.storage.store import StorageError
+from predylics.storage.errors import StorageError
 
 
 class _GcsBlob(Protocol):

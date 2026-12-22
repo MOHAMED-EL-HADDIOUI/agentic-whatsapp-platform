@@ -13,19 +13,12 @@ from typing import Literal, Protocol
 from uuid import uuid4
 
 from predylics.config import Settings
+from predylics.storage.errors import StorageError
 
 type StorageNamespace = Literal["prescriptions", "reports"]
 
 _VALID_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 _VALID_NAMESPACES: frozenset[str] = frozenset({"prescriptions", "reports"})
-
-
-class StorageError(RuntimeError):
-    """Opaque storage failure safe for audit logs."""
-
-    def __init__(self, reason_code: str) -> None:
-        super().__init__(reason_code)
-        self.reason_code = reason_code
 
 
 @dataclass(frozen=True, slots=True)

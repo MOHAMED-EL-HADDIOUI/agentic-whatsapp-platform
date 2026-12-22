@@ -17,8 +17,8 @@ from sqlalchemy.orm import aliased
 
 from predylics.audit.models import AuditEvent
 from predylics.config import Settings
-from predylics.messaging.dispatch import NotSent
 from predylics.messaging.envelopes import Envelopes
+from predylics.messaging.errors import NotSent
 from predylics.messaging.ingress import lock_key, reconcile
 from predylics.messaging.models import Inbox, Outbox
 from predylics.messaging.processing import Sessions, backoff

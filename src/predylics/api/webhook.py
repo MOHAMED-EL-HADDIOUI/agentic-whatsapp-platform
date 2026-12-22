@@ -4,15 +4,14 @@ from typing import Annotated
 from asyncpg import PostgresError
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import PlainTextResponse
-from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from predylics.api.dependencies import get_session
 from predylics.config import Settings
-from predylics.db.session import get_session
 from predylics.messaging.envelopes import Envelopes
 from predylics.messaging.ingress import persist_batch
-from predylics.prescriptions.models import MedicalConfig
+from predylics.prescriptions.queries import get_active_configured_business_id
 from predylics.whatsapp.events import Notification, normalize
 
 router = APIRouter(prefix="/webhooks/whatsapp", tags=["whatsapp"])
@@ -65,9 +64,7 @@ async def receive(
                 await persist_batch(session, events, Envelopes(config))
         elif parsed.entry:
             async with session.begin():
-                active_med = await session.scalar(
-                    select(MedicalConfig.business_id).where(MedicalConfig.active.is_(True))
-                )
+                active_med = await get_active_configured_business_id(session)
                 if active_med and active_med != config.effective_medical_phone_id:
                     rotated = normalize(raw, config, medical_phone_id=active_med)
                     if rotated:

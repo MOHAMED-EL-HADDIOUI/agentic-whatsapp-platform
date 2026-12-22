@@ -10,14 +10,11 @@ from sqlalchemy.orm import aliased
 
 from predylics.config import Settings
 from predylics.messaging.envelopes import Envelopes, Reply
+from predylics.messaging.errors import NotSent
 from predylics.messaging.ingress import lock_key, reconcile
 from predylics.messaging.models import Inbox, Outbox
 from predylics.messaging.processing import Sessions, audit, backoff
 from predylics.orders.handler import current_order_reply
-
-
-class NotSent(Exception):
-    """The transport guarantees the request never left this process."""
 
 
 class Transport(Protocol):

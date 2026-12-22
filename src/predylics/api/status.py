@@ -4,8 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from predylics.api.dependencies import get_session
 from predylics.db.health import database_ready
-from predylics.db.session import get_session
 
 router = APIRouter(tags=["operations"])
 
