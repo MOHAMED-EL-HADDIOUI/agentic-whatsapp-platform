@@ -1,43 +1,43 @@
-# Predylics — Architecture Decision Records (ADRs)
+# Predylics — Décisions d'architecture (ADR)
 
-## ADR-001: Modular Monolith with Separate Worker Process (Over Microservices)
-- **Status:** Accepted
-- **Context:** Predylics serves two distinct WhatsApp domains (PIOLET commerce and medical document automation) with shared Meta webhook ingress, encryption, audit trail, and PostgreSQL persistence, at pilot/unknown production scale.
-- **Decision:** Keep a single Python 3.12 modular monolith (`src/predylics/`) split into explicit domain packages (`orders`, `prescriptions`, `messaging`, `storage`, `ai`, `whatsapp`, `api`, `db`) with two runtime entry points (`uvicorn main:create_app` for HTTP ingress + `/doctor`, `python -m predylics.worker` for async execution). Enforce package boundaries via automated AST tests (`tests/test_architecture.py`).
-- **Consequences:** Enables single-database ACID transactions (inbox completion + domain write + outbox intent + audit event), simple CI/Docker packaging, and zero distributed-transaction overhead. Revisit service extraction only if PIOLET and Medical require independent compliance accreditation scopes (e.g., dedicated HDS/HIPAA enclave) or independent autoscaling profiles.
+## ADR-001 : Monolithe modulaire avec processus worker séparé (plutôt que microservices)
+- **Statut :** Accepté
+- **Contexte :** Predylics sert deux domaines WhatsApp distincts (commerce PIOLET et automatisation du workflow médical) partageant l'ingestion de webhooks Meta, le chiffrement, le journal de traçabilité et la persistance PostgreSQL, à une échelle pilote ou de production non connue.
+- **Décision :** Conserver un monolithe modulaire Python 3.12 unique (`src/predylics/`) structuré en paquets métier explicites (`orders`, `prescriptions`, `messaging`, `storage`, `ai`, `whatsapp`, `api`, `db`) avec deux points d'entrée d'exécution (`uvicorn main:create_app` pour l'entrée HTTP + `/doctor`, `python -m predylics.worker` pour l'exécution asynchrone). Imposer les frontières entre paquets par des tests AST automatisés (`tests/test_architecture.py`).
+- **Conséquences :** Permet des transactions ACID mono-base (clôture inbox + écriture métier + intention outbox + événement de journal de traçabilité), un empaquetage CI/Docker simple et zéro surcoût de transactions distribuées. N'envisager l'extraction en services distincts que si PIOLET et le workflow médical exigent des périmètres d'accréditation réglementaire indépendants (par exemple une enclave HDS/HIPAA dédiée) ou des profils de mise à l'échelle indépendants.
 
-## ADR-002: PostgreSQL 17 as Primary Store & Transactional Queue
-- **Status:** Accepted
-- **Context:** Both workflows require strict referential integrity, unique constraints, atomic stock decrements, version fencing, and audit immutability.
-- **Decision:** Standardize on PostgreSQL 17 with SQLAlchemy 2 async (`asyncpg`), Alembic migrations (`0001`–`0005`), partial unique indexes (`uq_open_quote`, `uq_active_sender`, `uq_active_patient_grant`), row locks (`FOR UPDATE SKIP LOCKED`), advisory xact locks (`pg_advisory_xact_lock`), and PL/pgSQL immutability triggers (`reject_snapshot_change`, `guard_authorization_transition`).
-- **Consequences:** Eliminates dual-write inconsistencies between domain tables and an external broker; provides strong CP consistency. Revisit adding a dedicated message broker (e.g., Cloud Pub/Sub or RabbitMQ) only if sustained queue throughput exceeds ~500 msgs/s or DB polling CPU exceeds 15%.
+## ADR-002 : PostgreSQL 17 comme base principale et file transactionnelle
+- **Statut :** Accepté
+- **Contexte :** Les deux workflows exigent une intégrité référentielle stricte, des contraintes d'unicité, une réservation du stock atomique, un cloisonnement de versions et l'immuabilité du journal de traçabilité.
+- **Décision :** Standardiser sur PostgreSQL 17 avec SQLAlchemy 2 asynchrone (`asyncpg`), migrations Alembic (`0001`–`0005`), index uniques partiels (`uq_open_quote`, `uq_active_sender`, `uq_active_patient_grant`), verrous de ligne (`FOR UPDATE SKIP LOCKED`), verrous consultatifs transactionnels (`pg_advisory_xact_lock`) et déclencheurs PL/pgSQL d'immuabilité (`reject_snapshot_change`, `guard_authorization_transition`).
+- **Conséquences :** Élimine les incohérences de double écriture entre les tables métier et un courtier externe ; offre une cohérence CP forte. Ne réévaluer l'ajout d'un courtier de messages dédié (ex. Cloud Pub/Sub ou RabbitMQ) que si le débit soutenu de file dépasse ~500 msgs/s ou si le CPU d'interrogation DB dépasse 15 %.
 
-## ADR-003: Zero-AI Deterministic Medical Document Workflow
-- **Status:** Accepted
-- **Context:** Misrouting a medical prescription to the wrong WhatsApp patient is a critical patient-safety and privacy incident.
-- **Decision:** Prohibit all LLMs, AI agents, embeddings, and speech models from the medical workflow. Identity resolves strictly from verified Meta sender IDs (`from` HMAC-keyed to `Registration.sender_key`), PDFs are validated structurally and matched deterministically via regex clinical IDs + SHA-256 digests, and dispatch requires an explicit persisted doctor `Authorization` revalidated across 7 invariants under DB lock. Enforced by transitive AST tests (`tests/test_architecture.py`) and runtime isolation tests.
-- **Consequences:** Zero hallucination risk in recipient or prescription selection; deterministic auditability. Trade-off: non-standard scanned/handwritten lab PDFs without extractable clinical IDs are rejected fail-closed and require doctor review.
+## ADR-003 : Workflow médical déterministe zéro-IA
+- **Statut :** Accepté
+- **Contexte :** Acheminer par erreur une ordonnance médicale au mauvais patient WhatsApp constitue un incident critique de sécurité patient et de confidentialité.
+- **Décision :** Interdire tout LLM, agent IA, vecteur d'enchâssement (*embedding*) ou modèle vocal dans le workflow médical. L'identité se résout strictement à partir des identifiants d'expéditeur Meta vérifiés (`from` lié par clé HMAC à `Registration.sender_key`), les PDF sont validés structurellement et appariés de manière déterministe via des identifiants cliniques par regex et des empreintes SHA-256, et la transmission du document exige une `Authorization` explicite persistée par le médecin, revalidée sur 7 invariants sous verrou DB. Imposé par les tests AST transitifs (`tests/test_architecture.py`) et les tests d'isolation à l'exécution.
+- **Conséquences :** Risque zéro d'hallucination dans le choix du destinataire ou de l'ordonnance ; auditabilité déterministe. Compromis : les bilans PDF scannés ou manuscrits non standards sans identifiant clinique extractible sont rejetés par sécurité (*fail-closed*) et soumis à revue médicale.
 
-## ADR-004: Deterministic Commerce Rules Bounded Around Optional AI Extraction
-- **Status:** Accepted
-- **Context:** French construction managers may use informal phrasing, but pricing, panel rounding, quote invalidation, and inventory reservation must never hallucinate.
-- **Decision:** Keep all arithmetic (`Decimal` ceiling rounding, integer-cent totals), quote versioning, explicit confirmation (`CONFIRM` regex), and inventory locking in deterministic Python + PostgreSQL. Restrict optional LLM adapters (`Nvidia`, `TokenRouter`) to resolving ambiguous product descriptions from reconstructed non-PII descriptor fragments, validated strictly by Pydantic + descriptor-category cross-checks + fail-fast `CircuitBreaker`.
-- **Consequences:** Immune to prompt injection altering price, stock, or confirmation; system stays fully operational even when external LLM APIs are disabled or down.
+## ADR-004 : Règles commerciales déterministes encadrant l'extraction IA optionnelle
+- **Statut :** Accepté
+- **Contexte :** Les chefs de chantier francophones peuvent employer des formulations informelles, mais les prix, l'arrondi en panneaux, l'invalidation des devis et la réservation du stock ne doivent jamais halluciner.
+- **Décision :** Maintenir toute l'arithmétique (arrondi supérieur `Decimal`, totaux en centimes entiers), le versionnage de devis, la validation du devis explicite (regex `CONFIRM`) et le verrouillage de stock dans du Python déterministe + PostgreSQL. Restreindre les adaptateurs LLM optionnels (`Nvidia`, `TokenRouter`) à la résolution de descriptions produit ambiguës à partir de fragments de descripteurs reconstruits sans PII, validés strictement par Pydantic + contrôle croisé catégorie/descripteurs + disjoncteur logiciel (`CircuitBreaker`) à échec rapide.
+- **Conséquences :** Immunisé contre les injections de prompt cherchant à altérer prix, stock ou validation du devis ; le système reste pleinement opérationnel même lorsque les API LLM externes sont désactivées ou indisponibles.
 
-## ADR-005: Transactional Inbox/Outbox with `UNKNOWN`-Safe Dispatch Semantics
-- **Status:** Accepted
-- **Context:** Meta webhooks retry on slow responses, and outbound Graph API sends can time out after Meta already accepted delivery.
-- **Decision:** Persist inbound webhooks atomically to `inbox` before acknowledging HTTP `200`, process via lease-fenced workers, and write outbound intents to `outbox` (+ `deliveries` for medical). Retry only definite pre-send failures (`NotSent` / `WhatsAppPreSendError`) with jittered exponential backoff; transition ambiguous timeouts or expired dispatch leases to `UNKNOWN` (never auto-retried) with manual doctor reconciliation (`POST /api/medical/deliveries/{id}/reconcile`) and monotonic Meta delivery receipt reconciliation.
-- **Consequences:** Prevents duplicate prescriptions and double order confirmations under network partitions; requires operational monitoring of `UNKNOWN` deliveries.
+## ADR-005 : Inbox/Outbox transactionnel avec sémantique d'envoi sûre `UNKNOWN`
+- **Statut :** Accepté
+- **Contexte :** Les webhooks Meta effectuent de nouvelles tentatives sur réponses lentes, et les envois sortants Graph API peuvent expirer après que Meta a déjà accepté la remise.
+- **Décision :** Persister atomiquement les webhooks entrants dans `inbox` avant d'acquitter HTTP `200`, traiter via des workers cloisonnés par bail et écrire les intentions sortantes dans `outbox` (+ `deliveries` pour le workflow médical). N'effectuer de nouvelle tentative avec délai exponentiel et gigue que sur les échecs certains avant envoi (`NotSent` / `WhatsAppPreSendError`) ; basculer les délais expirés ambigus ou les baux d'envoi expirés vers `UNKNOWN` (jamais réessayés automatiquement), avec réconciliation manuelle par le médecin (`POST /api/medical/deliveries/{id}/reconcile`) et réconciliation monotone des accusés de statut Meta.
+- **Conséquences :** Assure la prévention des doublons d'ordonnances et évite les doubles confirmations de commande lors de partitions réseau ; nécessite une surveillance opérationnelle des transmissions `UNKNOWN`.
 
-## ADR-006: Private Opaque-Key Document Storage (Local + Concrete GCS Adapter)
-- **Status:** Accepted
-- **Context:** Medical PDFs must never be publicly accessible, contain patient names in object paths, or allow silent overwrites.
-- **Decision:** Store PDFs via `DocumentStorage` protocol backed by `LocalPrivateStorage` (dev, `0o600`, `O_CREAT | O_EXCL`) or `CloudObjectStorage` + `GoogleCloudStorageClient` (`src/predylics/storage/gcs.py`, packaged via `.[gcs]` in `Dockerfile`), using opaque UUID keys, atomic create-only (`if_generation_match=0`), `uniform_bucket_level_access`, `public_access_prevention = "enforced"`, fail-closed ADC initialization, and SHA-256 verification on every read.
-- **Consequences:** Eliminates public URL leakage and path traversal; production multi-instance Cloud Run requires `MEDICAL_STORAGE_BACKEND=gcs` (local disk is dev-only).
+## ADR-006 : Stockage documentaire privé à clé opaque (local + adaptateur GCS concret)
+- **Statut :** Accepté
+- **Contexte :** Les ordonnances et bilans PDF médicaux ne doivent jamais être accessibles publiquement, ni contenir de noms de patients dans les chemins d'objets, ni permettre des écrasements silencieux.
+- **Décision :** Stocker les PDF via le protocole `DocumentStorage` adossé à `LocalPrivateStorage` (dév, `0o600`, `O_CREAT | O_EXCL`) ou `CloudObjectStorage` + `GoogleCloudStorageClient` (`src/predylics/storage/gcs.py`, empaqueté via `.[gcs]` dans `Dockerfile`), avec clés UUID opaques, création atomique exclusive (`if_generation_match=0`), `uniform_bucket_level_access`, `public_access_prevention = "enforced"`, initialisation ADC fermée par défaut et vérification SHA-256 à chaque lecture.
+- **Conséquences :** Élimine les fuites d'URL publiques et les traversées de chemin ; un déploiement Cloud Run multi-instances en production impose `MEDICAL_STORAGE_BACKEND=gcs` (le disque local est réservé au développement).
 
-## ADR-007: Zero-Dependency Server-Served `/doctor` Console + Encrypted `HttpOnly` Sessions
-- **Status:** Accepted
-- **Context:** Doctors need a practical management UI for patients, PDFs, authorizations, and WhatsApp configuration without editing source code, while keeping deployment minimal and secure.
-- **Decision:** Serve a static vanilla HTML/CSS/JS console (`src/predylics/api/console/`) from FastAPI (`api/doctor_console.py`) with strict CSP (`script-src 'self'`, `frame-ancestors 'none'`), domain-separated Fernet `HttpOnly; SameSite=Strict` cookies verified live against unrevoked `Doctor` rows, and synchronizer `X-CSRF-Token` kept strictly in JS closure memory. Separate doctor contact E.164 (`medical_settings.doctor_contact_e164`), Meta Phone Number ID, and patient numbers.
-- **Consequences:** Zero Node.js/React build pipeline or frontend supply-chain bloat; no `localStorage` credential exposure; stateless across Cloud Run instances sharing `MESSAGE_ENCRYPTION_KEY`.
+## ADR-007 : Console `/doctor` servie par le serveur sans dépendance + sessions `HttpOnly` chiffrées
+- **Statut :** Accepté
+- **Contexte :** Les médecins ont besoin d'une interface pratique pour gérer patients, PDF, autorisations du patient et configuration WhatsApp sans modifier le code source, tout en gardant un déploiement minimal et sécurisé.
+- **Décision :** Servir une console statique HTML/CSS/JS vanilla (`src/predylics/api/console/`) depuis FastAPI (`api/doctor_console.py`) avec CSP stricte (`script-src 'self'`, `frame-ancestors 'none'`), cookies Fernet `HttpOnly; SameSite=Strict` à séparation de domaine vérifiés en direct sur des lignes `Doctor` non révoquées, et jeton synchroniseur `X-CSRF-Token` conservé strictement en fermeture mémoire JS. Séparer le contact E.164 du médecin (`medical_settings.doctor_contact_e164`), le Meta Phone Number ID et les numéros des patients.
+- **Conséquences :** Zéro chaîne de build Node.js/React ni inflation de la chaîne d'approvisionnement frontend ; aucune exposition d'identifiants dans `localStorage` ; sans état à travers les instances Cloud Run partageant `MESSAGE_ENCRYPTION_KEY`.

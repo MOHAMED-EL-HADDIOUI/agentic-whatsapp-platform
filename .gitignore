@@ -23,9 +23,12 @@ htmlcov/
 *service-account*.json
 /secrets/
 
-# Local storage, databases, logs, and temporary media
+# Local-only deliverables, previews, reference docs, storage, databases, logs, and temporary media
+/.local/
+/.impeccable/
 /data/
 /storage/
+/uploads/
 /voice-notes/
 /speech-models/
 *.db
@@ -41,6 +44,20 @@ htmlcov/
 *.m4a
 *.amr
 *.mp4
+*.mov
+*.mkv
+*.pptx
+*.srt
+*.webm
+*.vtt
+# Les films, captures et données de montage sont remis séparément.
+/demo/videos/
+/demo/subtitles/
+/demo/screenshots/
+/demo/assets/
+/demo/previews/
+/demo/scripts/*
+!/demo/scripts/*.md
 *.log
 
 # Exclude PDFs except the four synthetic assessment fixtures required at root by AGENTS.md & tests
@@ -50,11 +67,13 @@ htmlcov/
 !/ordonnance-P01.pdf
 !/ordonnance-P02.pdf
 
-# Terraform local state and cache
+# Terraform local state, plans, and provider cache (keep infra/.terraform.lock.hcl tracked)
 .terraform/
 **/.terraform/
 *.tfstate
 *.tfstate.*
+*.tfplan
+tfplan
 *.tfvars
 *.tfvars.json
 !*.tfvars.example

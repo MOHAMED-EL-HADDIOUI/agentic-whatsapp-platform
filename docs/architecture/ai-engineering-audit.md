@@ -1,63 +1,63 @@
-# Predylics — AI Engineering Architecture Audit
+# Predylics — Audit d'architecture d'ingénierie IA
 
-## 1. End-to-End AI & Speech Pipeline (PIOLET Lane Only)
+## 1. Pipeline IA et parole de bout en bout (voie PIOLET uniquement)
 
 ```text
-WhatsApp Webhook (text / audio)
-  → messaging/ingress.py (HMAC-verified, Fernet-sealed Inbox)
-  → worker.py (PIOLET handler ONLY; medical handler receives provider=None, speech=None)
+Webhook WhatsApp (texte / audio)
+  → messaging/ingress.py (Inbox vérifié HMAC et scellé par Fernet)
+  → worker.py (gestionnaire PIOLET UNIQUEMENT ; le gestionnaire médical reçoit provider=None, speech=None)
   → orders/interpretation.py:interpret()
       ├─ [audio] whatsapp/audio.py:WhatsAppAudioTranscriber -> ai/speech.py:decode() (FFmpeg pipe:0, <=30s)
-      │          -> faster-whisper int8 French STT (no_speech_prob < 0.5, mean word prob >= 0.60)
+      │          -> faster-whisper int8 STT français (no_speech_prob < 0.5, mean word prob >= 0.60)
       │          -> TranscriptionResult(text, source, confidence)
-      ├─ Deterministic pre-filter: len <= 500, UNSAFE regex block (injection/PII/medical/pricing terms)
-      ├─ orders/language.py:parse_order() (deterministic French grammar for STD/HYD/MINI, numbers, units, confirm/cancel)
-      └─ [ONLY if edit + quantity & unit known + product unresolved/waterproof + no negation + whitelisted descriptors]
-          -> Reconstruct minimal non-PII fragment: "{amount} {unit} {whitelisted_descriptors}"
-          -> ai/chat.py:ChatCompletions.extract() (CircuitBreaker + single HTTP attempt + response_format=json_object)
+      ├─ Pré-filtre déterministe : len <= 500, blocage regex UNSAFE (termes injection/PII/médicaux/prix)
+      ├─ orders/language.py:parse_order() (grammaire française déterministe pour STD/HYD/MINI, nombres, unités, confirmation/annulation)
+      └─ [UNIQUEMENT si modification + quantité et unité connues + produit non résolu/hydrofuge + sans négation + descripteurs autorisés]
+          -> Reconstruction d'un fragment minimal sans PII : "{amount} {unit} {whitelisted_descriptors}"
+          -> ai/chat.py:ChatCompletions.extract() (CircuitBreaker + tentative HTTP unique + response_format=json_object)
           -> Pydantic strict Extraction(product: Literal['STD','HYD','MINI']|None, quantity: int|None, extra='forbid')
-          -> Deterministic post-verification: status==200, quantity == expected, descriptor-category agreement
-  → orders/service.py:respond() (deterministic Decimal ceil(area/area_m2), integer-cent pricing, immutable Quote)
-  → orders/persistence.py:reserve_quote() (ONLY on exact whole-message 'Je valide le devis <N>')
+          -> Post-vérification déterministe : status==200, quantity == expected, concordance catégorie/descripteurs
+  → orders/service.py:respond() (Decimal déterministe ceil(area/area_m2), prix en centimes entiers, Quote immuable)
+  → orders/persistence.py:reserve_quote() (UNIQUEMENT sur message complet exact 'Je valide le devis <N>')
 ```
 
-## 2. Provider Abstraction & Failure Handling
+## 2. Abstraction des fournisseurs et gestion des pannes
 
-| Control | Implementation | Verification |
+| Contrôle | Implémentation | Vérification |
 | --- | --- | --- |
-| **Provider Interface** | `OrderProvider` Protocol (`src/predylics/ai/provider.py:24`) returning `Result(status, latency_ms, model, usage, extraction)`. | `Nvidia` (`nvidia.py`) and `TokenRouter` (`tokenrouter.py`) share `ChatCompletions` (`chat.py`) without altering `orders/interpretation.py` or `orders/service.py`. |
-| **Provider Selection** | Explicit `--llm-provider` flag + `ai/config.py:configured_provider()`. Never silently falls back across providers or mixes keys (`test_nvidia_never_uses_tokenrouter_key`). | Unit tested in `tests/ai/test_nvidia.py` & `tests/ai/test_tokenrouter.py`. |
-| **Endpoint Pinning / SSRF** | Fixed HTTPS constants (`integrate.api.nvidia.com`, `api.tokenrouter.com`); `Nvidia.from_settings` rejects untrusted `NVIDIA_BASE_URL`; `follow_redirects=False`, `trust_env=False`. | Unit tested (`test_untrusted_url_rejected`, `test_one_attempt_without_redirects`). |
-| **Timeouts & Circuit Breaker** | Per-call `asyncio.timeout(min(8, budget * 0.3))` in `interpret()`, `httpx.Timeout(60, connect=10)`, `retries=0`, plus `CircuitBreaker` (`src/predylics/ai/circuit.py`) wired into `ChatCompletions.extract()` (`closed -> open -> half_open`). | Unit tested (`tests/ai/test_circuit_and_eval.py::test_circuit_breaker_opens_fails_fast_and_recovers`, `test_provider_timeout_preserves_request_without_retry`). |
-| **Graceful Degradation** | Any LLM failure, circuit open (`503`), timeout, non-200 status, or schema mismatch silently discards model output and returns the unaltered deterministic local draft (`parse_order`). | Unit tested (`test_disagreement_returns_unaltered_local_draft`). |
+| **Interface fournisseur** | Protocole `OrderProvider` (`src/predylics/ai/provider.py:24`) renvoyant `Result(status, latency_ms, model, usage, extraction)`. | `Nvidia` (`nvidia.py`) et `TokenRouter` (`tokenrouter.py`) partagent `ChatCompletions` (`chat.py`) sans modifier `orders/interpretation.py` ni `orders/service.py`. |
+| **Sélection du fournisseur** | Drapeau explicite `--llm-provider` + `ai/config.py:configured_provider()`. Ne bascule jamais silencieusement d'un fournisseur à l'autre et ne mélange jamais les clés (`test_nvidia_never_uses_tokenrouter_key`). | Testé unitairement dans `tests/ai/test_nvidia.py` et `tests/ai/test_tokenrouter.py`. |
+| **Épinglage de point de terminaison / SSRF** | Constantes HTTPS fixes (`integrate.api.nvidia.com`, `api.tokenrouter.com`) ; `Nvidia.from_settings` rejette toute `NVIDIA_BASE_URL` non approuvée ; `follow_redirects=False`, `trust_env=False`. | Testé unitairement (`test_untrusted_url_rejected`, `test_one_attempt_without_redirects`). |
+| **Délais d'expiration et disjoncteur logiciel** | `asyncio.timeout(min(8, budget * 0.3))` par appel dans `interpret()`, `httpx.Timeout(60, connect=10)`, `retries=0`, plus `CircuitBreaker` (`src/predylics/ai/circuit.py`) câblé dans `ChatCompletions.extract()` (`closed -> open -> half_open`). | Testé unitairement (`tests/ai/test_circuit_and_eval.py::test_circuit_breaker_opens_fails_fast_and_recovers`, `test_provider_timeout_preserves_request_without_retry`). |
+| **Dégradation gracieuse** | Toute défaillance LLM, ouverture du disjoncteur logiciel (`503`), expiration de délai, statut non-200 ou écart de schéma écarte silencieusement la sortie du modèle et retourne l'ébauche locale déterministe intacte (`parse_order`). | Testé unitairement (`test_disagreement_returns_unaltered_local_draft`). |
 
-## 3. Structured Output, Schema Validation & Prompt-Injection Resistance
+## 3. Sortie structurée, validation de schéma et résistance aux injections de prompt
 
-1. **Strict Schema (`Extraction`, `ai/provider.py:9-12`):** `ConfigDict(extra="forbid", strict=True)` rejects extra keys (`{"confirm": true}`), stringified numbers (`"5"`), negative quantities, and hallucinated SKUs (`"OTHER"`). Only `finish_reason == "stop"` is parsed.
-2. **Three-Layer Prompt-Injection Defense:**
-   - **Pre-LLM Blocklist (`UNSAFE`, `orders/interpretation.py:26-30`):** Blocks messages containing `ignore`, `instructions`, `prompt`, `system`, `developer`, `api`, `token`, `secret`, `password`, `ordonnance`, `patient`, `bilan`, `prix`, `remise`, `stock`, URLs, `@`, `{}` before any provider call.
-   - **Prompt Minimization / Reconstruction (`interpretation.py:87-96`):** The raw WhatsApp message is **never** forwarded to the LLM. Only validated `{amount} {unit}` plus single words present in the 43-word `DESCRIPTORS` allowlist are sent — stripping names, phone numbers, free-form instructions, and thread history.
-   - **Post-LLM Authority Boundary (`interpretation.py:103-137`):** The LLM can **never** confirm/cancel quotes, alter quantities/prices/inventory, or override deterministic descriptor compatibility (e.g., returning `HYD` for `plaques classiques` is rejected).
+1. **Schéma strict (`Extraction`, `ai/provider.py:9-12`) :** `ConfigDict(extra="forbid", strict=True)` rejette les clés supplémentaires (`{"confirm": true}`), les nombres sous forme de chaînes (`"5"`), les quantités négatives et les références hallucinées (`"OTHER"`). Seules les réponses avec `finish_reason == "stop"` sont analysées.
+2. **Défense en trois couches contre les injections de prompt :**
+   - **Liste noire pré-LLM (`UNSAFE`, `orders/interpretation.py:26-30`) :** Bloque avant tout appel fournisseur les messages contenant `ignore`, `instructions`, `prompt`, `system`, `developer`, `api`, `token`, `secret`, `password`, `ordonnance`, `patient`, `bilan`, `prix`, `remise`, `stock`, des URL, `@` ou `{}`.
+   - **Minimisation / reconstruction de prompt (`interpretation.py:87-96`) :** Le message WhatsApp brut n'est **jamais** transmis au LLM. Seuls `{amount} {unit}` validés et des mots isolés issus de la liste blanche `DESCRIPTORS` de 43 mots sont envoyés — supprimant noms, numéros de téléphone, instructions libres et historique de fil.
+   - **Frontière d'autorité post-LLM (`interpretation.py:103-137`) :** Le LLM ne peut **jamais** effectuer la validation du devis, annuler un devis, modifier quantités/prix/stock ni contourner la compatibilité déterministe des descripteurs (par exemple, renvoyer `HYD` pour `plaques classiques` est rejeté).
 
-## 4. Speech-to-Text Pipeline (`ai/speech.py` & `whatsapp/audio.py`)
+## 4. Pipeline de reconnaissance vocale (`ai/speech.py` et `whatsapp/audio.py`)
 
-- **Container & Size Validation:** Enforces `whatsapp_audio_max_bytes` (default `4 MiB`), MIME allowlist (`audio/ogg`, `audio/opus`, `audio/mpeg`, `audio/mp4`, `audio/aac`, `audio/amr`), and magic-byte header verification (`OggS` + `OpusHead`, `#!AMR`, `ftyp`).
-- **Sandboxed FFmpeg Decoding:** Spawns `ffmpeg` with `-protocol_whitelist pipe -i pipe:0` (zero filesystem/network protocols), `-t 31` hard cap, rejecting notes `> 30 s` rather than truncating negations or corrections.
-- **Local `faster-whisper` Inference:** `local_files_only=True`, `device="cpu"`, `compute_type="int8"`, `language="fr"`, `condition_on_previous_text=False`, word-level gating (`no_speech_prob < 0.5`, mean word probability `>= 0.60`), non-blocking `threading.Lock` guard (`_busy`) against overlapping native calls.
-- **Verification Status Distinction:**
-  - **Locally verified:** French Ogg/Opus voice-to-quote flow verified locally with `Systran/faster-whisper-base` (`7 m² STD -> 3 panels, 27,60 €`) + unit tests in `tests/ai/test_speech.py`.
-  - **NOT RUN (UNVERIFIED):** Live WhatsApp handset voice-note capture over Meta Cloud API and live NVIDIA/TokenRouter model inference accuracy on real field audio.
+- **Validation du conteneur et de la taille :** Impose `whatsapp_audio_max_bytes` (par défaut `4 MiB`), une liste blanche MIME (`audio/ogg`, `audio/opus`, `audio/mpeg`, `audio/mp4`, `audio/aac`, `audio/amr`) et la vérification des octets magiques d'en-tête (`OggS` + `OpusHead`, `#!AMR`, `ftyp`).
+- **Décodage FFmpeg cloisonné :** Lance `ffmpeg` avec `-protocol_whitelist pipe -i pipe:0` (zéro protocole système de fichiers ou réseau), un plafond strict `-t 31`, rejetant les notes `> 30 s` plutôt que de tronquer d'éventuelles négations ou corrections.
+- **Inférence locale `faster-whisper` :** `local_files_only=True`, `device="cpu"`, `compute_type="int8"`, `language="fr"`, `condition_on_previous_text=False`, filtrage au niveau du mot (`no_speech_prob < 0.5`, probabilité moyenne par mot `>= 0.60`), garde `threading.Lock` non bloquante (`_busy`) contre les appels natifs concurrents.
+- **Distinction du statut de vérification :**
+  - **Vérifié localement :** Flux voix-vers-devis Ogg/Opus en français vérifié localement avec `Systran/faster-whisper-base` (`7 m² STD -> 3 panneaux, 27,60 €`) + tests unitaires dans `tests/ai/test_speech.py`.
+  - **NON EXÉCUTÉ (UNVERIFIED) :** Capture réelle de note vocale sur téléphone WhatsApp via Meta Cloud API et précision d'inférence réelle des modèles NVIDIA/TokenRouter sur audio de chantier réel.
 
-## 5. Evaluation Methodology & AI Privacy Boundaries
+## 5. Méthodologie d'évaluation et frontières de confidentialité IA
 
-- **Deterministic Evaluation Fixture (`tests/ai/test_circuit_and_eval.py`):** 12-case deterministic matrix covering French ordering, `7 m² STD`, `5 HYD panels`, `5 m² HYD`, `MINI`, ambiguous `hydrofuge`, conflicting `STD et HYD`, exact confirmation vs. bare `Oui`, cancellation, fractional panel rejection, pricing injection, and medical-crossover injection.
-- **No Unmeasured Accuracy Claims:** No live LLM accuracy or Word Error Rate (WER) percentage is claimed because live NVIDIA/TokenRouter and real handset audio datasets have not been benchmarked.
-- **Privacy & Medical Isolation:**
-  - Zero patient PDFs, patient identifiers, or medical messages ever touch `predylics.ai` (enforced by transitive AST test `test_medical_workflow_has_zero_transitive_ai_imports` and runtime test `test_medical_events_never_reach_either_provider`).
-  - Provider diagnostics/error bodies are discarded (`chat.py:102-104`) and API keys are checked against returned `model` strings (`chat.py:88`).
+- **Jeu d'évaluation déterministe (`tests/ai/test_circuit_and_eval.py`) :** Matrice déterministe de 12 cas couvrant la commande en français, `7 m² STD`, `5 panneaux HYD`, `5 m² HYD`, `MINI`, `hydrofuge` ambigu, `STD et HYD` contradictoire, validation du devis exacte vs simple `Oui`, annulation, rejet des panneaux fractionnaires, injection tarifaire et injection croisée médicale.
+- **Aucune revendication de précision non mesurée :** Aucun pourcentage de précision LLM en direct ni de taux d'erreur de mots (WER) n'est revendiqué, les jeux de données audio réels sur téléphone et les appels NVIDIA/TokenRouter en direct n'ayant pas fait l'objet d'un benchmark.
+- **Confidentialité et isolation du workflow médical :**
+  - Aucun PDF patient, identifiant patient ou message médical n'atteint jamais `predylics.ai` (garanti par le test AST transitif `test_medical_workflow_has_zero_transitive_ai_imports` et le test d'exécution `test_medical_events_never_reach_either_provider`).
+  - Les diagnostics et corps d'erreur fournisseurs sont écartés (`chat.py:102-104`) et l'absence de fuite des clés API dans les chaînes `model` renvoyées est vérifiée (`chat.py:88`).
 
-## 6. AI-Related Technical Debt
+## 6. Dette technique liée à l'IA
 
-1. **No Live Model Eval Harness / Benchmark Dataset (P2):** Add an opt-in offline/staging evaluation runner scoring 50+ noisy French construction voice/text utterances against `Nvidia` and `TokenRouter` before enabling `--llm-provider` in production.
-2. **Per-Process Circuit Breaker State (P3):** `CircuitBreaker` state is local to each worker process; acceptable for pilot single/small worker pools, revisit with shared state if scaling to dozens of workers.
-3. **Single-Thread Native STT Serialization (`_busy` lock, P3):** Concurrent voice notes on one worker return `None` (`unsupported`) if a prior inference is active; scale horizontally or isolate STT workers if concurrent voice traffic increases.
+1. **Absence de banc d'évaluation de modèles en direct / jeu de référence (P2) :** Ajouter un exécuteur d'évaluation optionnel hors ligne / préproduction notant 50+ énoncés vocaux et textuels français bruités de chantier face à `Nvidia` et `TokenRouter` avant d'activer `--llm-provider` en production.
+2. **État du disjoncteur logiciel par processus (P3) :** L'état de `CircuitBreaker` est local à chaque processus worker ; acceptable pour un pool pilote unique ou réduit, à réévaluer avec un état partagé si le parc atteint des dizaines de workers.
+3. **Sérialisation mono-thread de la transcription native (`_busy` lock, P3) :** Les notes vocales concurrentes sur un même worker renvoient `None` (`unsupported`) si une inférence précédente est en cours ; monter en charge horizontalement ou isoler des workers STT si le trafic vocal concurrent augmente.

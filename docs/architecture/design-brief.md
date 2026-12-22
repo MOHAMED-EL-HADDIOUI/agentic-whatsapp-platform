@@ -1,70 +1,70 @@
-# Predylics — Architecture Design Brief
+# Predylics — Dossier de conception architecturale
 
-- **System:** Predylics — Agentic WhatsApp Platform (`predylics-backend` v0.1.0)
-- **Repository:** `https://github.com/MOHAMED-EL-HADDIOUI/predylics-agentic-whatsapp-platform` (`main`, baseline HEAD `487d926ce3f6a387dcec35ec8c819068404d7b62`)
-- **Audit Standards:** `System Design Compliance Protocol.md` + `Five-Layer Architecture Compliance Audit & Refactoring.md`
+- **Système :** Predylics — Plateforme WhatsApp agentique (`predylics-backend` v0.1.0)
+- **Dépôt :** `https://github.com/MOHAMED-EL-HADDIOUI/predylics-agentic-whatsapp-platform` (`main`, HEAD de référence `487d926ce3f6a387dcec35ec8c819068404d7b62`)
+- **Référentiels d'audit :** `System Design Compliance Protocol.md` + `Five-Layer Architecture Compliance Audit & Refactoring.md`
 
-## 1. System Context & Actors
+## 1. Contexte système et acteurs
 
-Predylics is a single-repository **modular monolith** built on Python 3.12, FastAPI, PostgreSQL 17, SQLAlchemy 2 (asyncpg), and Alembic (`0001`–`0005`) serving two strictly isolated WhatsApp business workflows over a shared transactional inbox/outbox spine:
+Predylics est un **monolithe modulaire** hébergé dans un dépôt unique, bâti sur Python 3.12, FastAPI, PostgreSQL 17, SQLAlchemy 2 (asyncpg) et Alembic (`0001`–`0005`), desservant deux workflows métier WhatsApp strictement isolés au-dessus d'une colonne vertébrale transactionnelle inbox/outbox partagée :
 
-| Actor | Interaction Channel | Trust Level | Authorized Actions |
+| Acteur | Canal d'interaction | Niveau de confiance | Actions autorisées |
 | --- | --- | --- | --- |
-| **PIOLET Construction Site Manager** | Meta WhatsApp Cloud API (text & audio) | Untrusted external input | Request material quotes (`STD`, `HYD`, `MINI`), revise/cancel open quotes, explicitly confirm active quote (`Je valide le devis <N>`). |
-| **Medical Patient** | Meta WhatsApp Cloud API (PDF lab report) | Untrusted external input; identity resolved strictly via verified WhatsApp sender ID (`from`) | Submit laboratory result PDFs; receive only doctor-authorized prescription PDF for matching registered identity. |
-| **Authenticated Doctor** | Built-in FastAPI `/doctor` web console + `/api/medical/*` | Authenticated via SHA-256 hashed bearer token or encrypted `HttpOnly` cookie + CSRF | Register/revoke patients, rotate E.164 WhatsApp numbers, upload/replace/authorize/revoke prescriptions, update doctor contact & Meta Phone Number ID, reconcile `UNKNOWN` deliveries, view audit logs. |
-| **Platform Bootstrap Admin** | `X-Bootstrap-Token` (`POST /api/medical/doctors`) or `predylics.prescriptions.manage` CLI | High-privilege operator | Bootstrap initial doctor accounts. |
-| **Meta WhatsApp Cloud API** | HTTPS webhooks (`HMAC-SHA256`) & Graph API v22.0 | External provider | Deliver inbound messages/status receipts; accept outbound text & PDF dispatches. |
-| **Optional AI / Speech Providers** | NVIDIA API Catalog, TokenRouter (HTTP JSON); local `faster-whisper` + FFmpeg | Untrusted external model output (PIOLET lane ONLY) | Optional fallback extraction of product SKU from sanitized non-PII French order fragments; offline French voice transcription. Never connected to medical workflow. |
+| **Chef de chantier PIOLET** | Meta WhatsApp Cloud API (texte et audio) | Entrée externe non fiable | Demander des devis de matériaux (`STD`, `HYD`, `MINI`), modifier/annuler des devis ouverts, confirmer explicitement le devis actif (`Je valide le devis <N>`). |
+| **Patient médical** | Meta WhatsApp Cloud API (bilan biologique PDF) | Entrée externe non fiable ; identité résolue strictement via l'identifiant d'expéditeur WhatsApp vérifié (`from`) | Soumettre des résultats de laboratoire au format PDF ; recevoir uniquement l'ordonnance PDF autorisée par le médecin pour l'identité enregistrée correspondante. |
+| **Médecin authentifié** | Console web FastAPI intégrée `/doctor` + `/api/medical/*` | Authentifié par jeton Bearer haché SHA-256 ou cookie `HttpOnly` chiffré + CSRF | Enregistrer/révoquer des patients, effectuer la rotation des numéros WhatsApp E.164, téléverser/remplacer/autoriser/révoquer des ordonnances, mettre à jour le contact du médecin et le Meta Phone Number ID, réconcilier les transmissions `UNKNOWN`, consulter le journal de traçabilité. |
+| **Administrateur d'amorçage plateforme** | `X-Bootstrap-Token` (`POST /api/medical/doctors`) ou CLI `predylics.prescriptions.manage` | Opérateur à haut privilège | Amorcer les comptes médecins initiaux. |
+| **Meta WhatsApp Cloud API** | Webhooks HTTPS (`HMAC-SHA256`) & Graph API v22.0 | Fournisseur externe | Acheminer les messages entrants et accusés de statut ; accepter les envois sortants de textes et de PDF. |
+| **Fournisseurs IA / Parole optionnels** | NVIDIA API Catalog, TokenRouter (HTTP JSON) ; `faster-whisper` + FFmpeg en local | Sortie de modèle externe non fiable (voie PIOLET UNIQUEMENT) | Extraction de secours optionnelle du code produit (SKU) à partir de fragments de commande en français nettoyés sans PII ; transcription vocale française hors ligne. Jamais connecté au workflow médical. |
 
-## 2. Business Capabilities & Trust Boundaries
+## 2. Capacités métier et frontières de confiance
 
-1. **PIOLET Deterministic Commerce:** Single-thread WhatsApp ordering with exact `Decimal` ceiling panel math (`ceil(area / coverage)`), integer-cent pricing, versioned immutable quotes, automatic invalidation of prior open quotes, explicit confirmation boundary, and row-locked (`FOR UPDATE`) atomic PostgreSQL inventory reservation.
-2. **Zero-AI Medical Document Vault:** Strictly deterministic PDF reception, verified WhatsApp sender-to-patient resolution before downloading media, `%PDF` / `%%EOF` / active-content / SHA-256 validation, private opaque-key storage (local filesystem or `GoogleCloudStorageClient`), doctor-managed authorization via `/doctor`, 7-point pre-dispatch revalidation under lock, duplicate suppression, and `UNKNOWN`-safe reconciliation.
-3. **Trust Boundaries:**
-   - **Boundary A (Public Internet → FastAPI Ingress):** HMAC-SHA256 signature verification + `1 MiB` streaming body cap on `/webhooks/whatsapp`; `HttpOnly; SameSite=Strict` Fernet cookies + `X-CSRF-Token` + same-origin check on `/api/medical/*`; zero public PDF routes.
-   - **Boundary B (PIOLET AI Lane ↔ Zero-AI Medical Lane):** Enforced statically via AST transitive-import tests (`tests/test_architecture.py`) and dynamically via `worker.build_handlers()`.
-   - **Boundary C (Worker → External Providers):** Explicit timeouts, SSRF host allowlists (`graph.facebook.com`, `lookaside.fbsbx.com`, fixed NVIDIA/TokenRouter endpoints), `NotSent` vs. `UNKNOWN` error separation, and fail-fast `CircuitBreaker` on outbound LLM calls.
+1. **Commerce déterministe PIOLET (Assistant de commande) :** Commande WhatsApp sur un fil unique avec calcul exact en `Decimal` arrondi à l'entier supérieur (`ceil(area / coverage)`), tarification en centimes entiers, devis immuables versionnés, invalidation automatique des devis ouverts antérieurs, frontière explicite de validation du devis et réservation du stock atomique verrouillée par ligne (`FOR UPDATE`) dans PostgreSQL.
+2. **Coffre-fort documentaire médical zéro-IA (Workflow médical) :** Réception PDF strictement déterministe, résolution de l'expéditeur WhatsApp vérifié vers le patient avant tout téléchargement de média, validation `%PDF` / `%%EOF` / contenu actif / SHA-256, stockage privé à clé opaque (système de fichiers local ou `GoogleCloudStorageClient`), autorisation du patient gérée par le médecin via `/doctor`, revalidation en 7 points avant transmission du document sous verrou, prévention des doublons et réconciliation sûre des états `UNKNOWN`.
+3. **Frontières de confiance :**
+   - **Frontière A (Internet public → Entrée FastAPI) :** Vérification de signature HMAC-SHA256 + plafond de corps en streaming à `1 MiB` sur `/webhooks/whatsapp` ; cookies Fernet `HttpOnly; SameSite=Strict` + `X-CSRF-Token` + vérification same-origin sur `/api/medical/*` ; aucune route PDF publique.
+   - **Frontière B (Voie IA PIOLET ↔ Voie médicale zéro-IA) :** Imposée statiquement via des tests AST d'imports transitifs (`tests/test_architecture.py`) et dynamiquement via `worker.build_handlers()`.
+   - **Frontière C (Worker → Fournisseurs externes) :** Délais d'expiration explicites, listes blanches d'hôtes anti-SSRF (`graph.facebook.com`, `lookaside.fbsbx.com`, points de terminaison fixes NVIDIA/TokenRouter), séparation des erreurs `NotSent` vs `UNKNOWN` et disjoncteur logiciel (`CircuitBreaker`) à échec rapide sur les appels LLM sortants.
 
-## 3. Scale Assumptions (Explicitly Separated from Observed Facts)
+## 3. Hypothèses de charge (explicitement séparées des faits observés)
 
-- **Production QPS, active tenant count, data retention volume, SLA/availability target, and read/write ratio:** **`UNKNOWN`** (no production traffic telemetry exists; assignment specifies no target throughput).
-- **Provisional Design Assumptions (small-to-medium pilot deployment):**
-  - Low-to-moderate write/read volume (`< 20 req/s` webhooks, `< 50` concurrent doctors, `< 100k` rows/year per table).
-  - Strong consistency and auditability outweigh ultra-high horizontal write throughput.
-  - Cloud Run API configured at `min=0..max=10`, concurrency `40`, `512 MiB` RAM (`infra/main.tf`).
+- **QPS en production, nombre de locataires actifs, volume de rétention des données, objectif SLA/disponibilité et ratio lecture/écriture :** **`UNKNOWN`** (aucune télémétrie de trafic de production n'existe ; le sujet technique ne spécifie aucun débit cible).
+- **Hypothèses provisoires de conception (déploiement pilote de petite à moyenne taille) :**
+  - Volume lecture/écriture faible à modéré (`< 20 req/s` en webhooks, `< 50` médecins concurrents, `< 100k` lignes/an par table).
+  - La cohérence forte et l'auditabilité priment sur un très haut débit d'écriture horizontal.
+  - API Cloud Run configurée à `min=0..max=10`, concurrence `40`, `512 MiB` RAM (`infra/main.tf`).
 
-## 4. Technology Justification
+## 4. Justification des choix technologiques
 
-| Component | Chosen Technology | Rationale |
+| Composant | Technologie retenue | Justification |
 | --- | --- | --- |
-| **Runtime & API** | Python 3.12 + FastAPI + Uvicorn | Async I/O for webhook ingress & Graph API calls; native Pydantic v2 validation; zero separate Node.js runtime needed for `/doctor`. |
-| **Primary Datastore** | PostgreSQL 17 + SQLAlchemy 2 + Alembic | Strict relational foreign keys, composite FKs pinning `(patient_id, report_id, authorization_id, prescription_id)`, partial unique indexes, `FOR UPDATE SKIP LOCKED`, advisory locks, and PL/pgSQL immutability triggers. |
-| **Queue / Outbox** | PostgreSQL Transactional Inbox/Outbox | Atomic commit of state mutations + outbound intent + audit event in one ACID transaction without dual-write risk or extra broker ops at pilot scale. |
-| **Private PDF Vault** | `LocalPrivateStorage` / `GoogleCloudStorageClient` | Opaque UUID keys, `0o600` create-only local writes, GCS `if_generation_match=0`, `uniform_bucket_level_access`, `public_access_prevention = "enforced"`, SHA-256 read verification. |
-| **AI & Speech (PIOLET only)** | NVIDIA / TokenRouter (`OrderProvider`) + local `faster-whisper` + FFmpeg | Swappable single-attempt JSON extraction with deterministic post-validation; local int8 French STT keeps voice audio off third-party STT APIs. |
+| **Runtime & API** | Python 3.12 + FastAPI + Uvicorn | E/S asynchrones pour l'ingestion des webhooks et les appels Graph API ; validation native Pydantic v2 ; aucun runtime Node.js séparé requis pour `/doctor`. |
+| **Base de données principale** | PostgreSQL 17 + SQLAlchemy 2 + Alembic | Clés étrangères relationnelles strictes, clés étrangères composites verrouillant `(patient_id, report_id, authorization_id, prescription_id)`, index uniques partiels, `FOR UPDATE SKIP LOCKED`, verrous consultatifs (`advisory locks`) et déclencheurs PL/pgSQL d'immuabilité. |
+| **File / Outbox** | Inbox/Outbox transactionnel PostgreSQL | Validation atomique des mutations d'état + intention d'envoi sortant + événement du journal de traçabilité en une seule transaction ACID, sans risque de double écriture ni coût d'exploitation d'un courtier supplémentaire à l'échelle pilote. |
+| **Coffre-fort PDF privé** | `LocalPrivateStorage` / `GoogleCloudStorageClient` | Clés UUID opaques, écritures locales en création exclusive `0o600`, `if_generation_match=0` sur GCS, `uniform_bucket_level_access`, `public_access_prevention = "enforced"`, vérification SHA-256 à chaque lecture. |
+| **IA & Parole (PIOLET uniquement)** | NVIDIA / TokenRouter (`OrderProvider`) + `faster-whisper` local + FFmpeg | Extraction JSON interchangeable en une seule tentative avec post-validation déterministe ; la transcription vocale française locale en int8 garde l'audio vocal hors des API STT tierces. |
 
-## 5. 20-Concept Applicability Summary (Pre-Audit Classification)
+## 5. Synthèse d'applicabilité des 20 concepts (classification pré-audit)
 
-| # | Concept | Classification | Concise Rationale |
+| # | Concept | Classification | Justification concise |
 | :-: | --- | --- | --- |
-| 1 | DNS | **APPLIES** | Hostnames are env-driven (`POSTGRES_HOST`, `WHATSAPP_API_BASE_URL`, fixed HTTPS provider FQDNs); zero non-loopback IPs. Runtime DNS TTL/DB pool failover remains `UNVERIFIED` until staging test. |
-| 2 | Load balancing | **APPLIES** | Stateless API behind Cloud Run LB; `/health` + `/ready`, `SIGTERM` 15s, Fernet cookie sessions. Mid-traffic instance kill remains `UNVERIFIED` until staging LB test. |
-| 3 | CDNs | **N/A** | Authenticated low-traffic `/doctor` console serves 3 tiny static assets (`no-store`) and zero public medical media; CDN adds risk without benefit. |
-| 4 | Caching | **DEFERRED** | Direct indexed PG reads suffice at pilot scale; shared cache risks stale authorization/stock reads. Revisit if read QPS > 200 or p95 DB read > 50 ms. |
-| 5 | Rate limiting | **DEFERRED** | Multi-instance Cloud Run requires shared perimeter limiting (Cloud Armor / Redis); local in-memory counters break horizontal scaling. Revisit before enabling `allow_unauthenticated_webhook = true` in production. |
-| 6 | Horizontal scaling | **APPLIES** | API is stateless with GCS backend; worker uses `FOR UPDATE SKIP LOCKED` + fencing tokens. Local disk storage (`local` backend) is dev-only. |
-| 7 | SQL vs NoSQL | **APPLIES** | Relational ACID integrity across inventory, quotes, patient identities, and doctor grants mandates PostgreSQL over NoSQL. |
-| 8 | Indexing | **APPLIES** | Hot-path inbox/outbox claiming, partial unique indexes, audit correlation traces, and single-query joins (zero N+1) verified with `EXPLAIN`. |
-| 9 | ACID transactions | **APPLIES** | Atomic quote confirmation, inventory decrement, authorization supersession, and inbox/outbox commits with DB triggers and `FOR UPDATE`. |
-| 10 | Replication | **DEFERRED / UNVERIFIED** | Single-primary PG in local Docker; production Cloud SQL HA + PITR backups + restore drill required before prod cutover. |
-| 11 | Sharding | **N/A** | Dataset is well below single-node PostgreSQL limits; sharding breaks cross-row relational constraints. Revisit above 500 GB or > 5,000 TPS sustained writes. |
-| 12 | Consistent hashing | **N/A** | No partitioned cache ring or sharded storage nodes exist in this modular monolith. |
-| 13 | CAP theorem | **APPLIES** | CP-favoring PostgreSQL core (`503` on DB loss) paired with fail-closed `UNKNOWN` handling during Meta API network partitions. |
-| 14 | Eventual consistency | **APPLIES** | Async webhook→inbox→worker→outbox→Meta status receipt convergence, monotonic `reconcile()`, and explicit doctor reconciliation of `UNKNOWN`. |
-| 15 | Consensus | **APPLIES** | Delegates coordination exclusively to PostgreSQL row locks (`FOR UPDATE SKIP LOCKED`), advisory xact locks (`pg_advisory_xact_lock`), and lease fencing tokens; zero hand-rolled consensus. |
-| 16 | Message queues | **APPLIES** | Durable PostgreSQL inbox/outbox with per-thread ordering, lease expiry, jittered exponential backoff, bounded `worker_max_attempts` DLQ (`state='failed'`), and `1 MiB` webhook cap. |
-| 17 | Idempotency | **APPLIES** | Unique `(business_id, provider_message_id)` inbox, `action_key` outbox, `idempotency_key` + `ReportReceipt` medical deliveries, and monotonic status receipts. |
-| 18 | Microservices | **N/A** | Deliberate modular monolith with strict package boundaries & separate worker process; splitting adds distributed-transaction failure modes without scale need. |
-| 19 | Circuit breakers | **APPLIES** | Outbound AI LLM calls use `CircuitBreaker` (`closed/open/half_open`) + deterministic fallback; WhatsApp Cloud API & GCS circuit breakers are `DEFERRED` (timeouts + `NotSent`/`UNKNOWN` outbox retries currently active). |
-| 20 | Observability | **APPLIES** | Structured JSON logs with `X-Request-ID` correlation, `/health` + `/ready`, immutable `audit_events`; Prometheus metrics & OTel tracing deferred to Cloud Run rollout. |
+| 1 | DNS | **APPLIES** | Noms d'hôtes pilotés par variables d'environnement (`POSTGRES_HOST`, `WHATSAPP_API_BASE_URL`, FQDN HTTPS fixes des fournisseurs) ; zéro IP non-loopback codée en dur. Le TTL DNS à l'exécution et le basculement du pool DB restent `UNVERIFIED` jusqu'au test en préproduction. |
+| 2 | Équilibrage de charge | **APPLIES** | API sans état derrière l'équilibreur de charge Cloud Run ; `/health` + `/ready`, `SIGTERM` 15s, sessions par cookie Fernet. L'arrêt d'une instance en plein trafic reste `UNVERIFIED` jusqu'au test d'équilibrage en préproduction. |
+| 3 | CDN | **N/A** | La console `/doctor` authentifiée à faible trafic sert 3 minuscules ressources statiques (`no-store`) et aucun média médical public ; un CDN ajouterait du risque sans bénéfice. |
+| 4 | Mise en cache | **DEFERRED** | Les lectures indexées directes sur PostgreSQL suffisent à l'échelle pilote ; un cache partagé ferait courir le risque de lire une autorisation du patient ou un stock périmés. À réévaluer si le QPS de lecture > 200 ou p95 lecture DB > 50 ms. |
+| 5 | Limitation de débit | **DEFERRED** | Cloud Run multi-instances impose une limitation périmétrique partagée (Cloud Armor / Redis) ; des compteurs locaux en mémoire cassent la montée en charge horizontale. À réévaluer avant d'activer `allow_unauthenticated_webhook = true` en production. |
+| 6 | Montée en charge horizontale | **APPLIES** | API sans état avec le backend GCS ; le worker utilise `FOR UPDATE SKIP LOCKED` + jetons de cloisonnement (*fencing tokens*). Le stockage sur disque local (backend `local`) est réservé au développement. |
+| 7 | SQL vs NoSQL | **APPLIES** | L'intégrité ACID relationnelle couvrant le stock, les devis, les identités patients et les autorisations médecins impose PostgreSQL plutôt que NoSQL. |
+| 8 | Indexation | **APPLIES** | Prise en charge de la file inbox/outbox sur chemin critique, index uniques partiels, traces de corrélation du journal de traçabilité et jointures en requête unique (zéro N+1) vérifiés via `EXPLAIN`. |
+| 9 | Transactions ACID | **APPLIES** | Validation du devis atomique, décrémentation du stock, remplacement d'autorisation et validations inbox/outbox avec déclencheurs DB et `FOR UPDATE`. |
+| 10 | Réplication | **DEFERRED / UNVERIFIED** | PostgreSQL primaire unique dans Docker en local ; Cloud SQL HA en production + sauvegardes PITR + exercice de restauration requis avant la mise en production. |
+| 11 | Partitionnement (*Sharding*) | **N/A** | Le jeu de données reste très en deçà des limites d'un nœud PostgreSQL unique ; le *sharding* briserait les contraintes relationnelles multi-lignes. À réévaluer au-delà de 500 Go ou > 5 000 TPS d'écritures soutenues. |
+| 12 | Hachage cohérent | **N/A** | Aucun anneau de cache partitionné ni nœud de stockage fragmenté n'existe dans ce monolithe modulaire. |
+| 13 | Théorème CAP | **APPLIES** | Cœur PostgreSQL privilégiant CP (`503` en cas de perte DB) couplé à une gestion fermée par défaut (*fail-closed*) en état `UNKNOWN` lors des partitions réseau avec l'API Meta. |
+| 14 | Cohérence à terme | **APPLIES** | Convergence asynchrone webhook→inbox→worker→outbox→accusé de statut Meta, fonction `reconcile()` monotone et réconciliation explicite par le médecin des états `UNKNOWN`. |
+| 15 | Consensus | **APPLIES** | Délègue la coordination exclusivement aux verrous de ligne PostgreSQL (`FOR UPDATE SKIP LOCKED`), verrous consultatifs transactionnels (`pg_advisory_xact_lock`) et jetons de bail ; aucun consensus artisanal. |
+| 16 | Files de messages | **APPLIES** | Inbox/outbox PostgreSQL durable avec ordonnancement par fil, expiration de bail, délai exponentiel avec gigue (*jitter*), file des messages en échec bornée par `worker_max_attempts` (`state='failed'`) et plafond webhook à `1 MiB`. |
+| 17 | Idempotence | **APPLIES** | Clé unique `(business_id, provider_message_id)` en inbox, `action_key` en outbox, `idempotency_key` + `ReportReceipt` pour les transmissions médicales et accusés de statut monotones (prévention des doublons). |
+| 18 | Microservices | **N/A** | Monolithe modulaire assumé avec frontières de paquets strictes et processus worker distinct ; un découpage ajouterait des modes de défaillance de transactions distribuées sans besoin de volumétrie. |
+| 19 | Disjoncteurs logiciels | **APPLIES** | Les appels LLM IA sortants utilisent un disjoncteur logiciel (`CircuitBreaker` : `closed/open/half_open`) + repli déterministe ; les disjoncteurs logiciels pour WhatsApp Cloud API et GCS sont `DEFERRED` (délais d'expiration + nouvelles tentatives outbox `NotSent`/`UNKNOWN` déjà actifs). |
+| 20 | Observabilité | **APPLIES** | Journaux JSON structurés avec corrélation `X-Request-ID`, `/health` + `/ready`, table immuable `audit_events` ; métriques Prometheus et traçage OTel différés au déploiement Cloud Run. |

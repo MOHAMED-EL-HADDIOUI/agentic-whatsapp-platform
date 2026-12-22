@@ -1,26 +1,26 @@
-# GCP Terraform Foundation (`infra/`)
+# Fondation Terraform GCP (`infra/`)
 
-This directory defines the representative Google Cloud Platform infrastructure for **Predylics — Agentic WhatsApp Platform**.
+Ce répertoire définit l'infrastructure Google Cloud Platform représentative de **Predylics — Plateforme WhatsApp agentique**.
 
-> **Status:** Validated locally with `terraform fmt -check -recursive`, `terraform init -backend=false`, and `terraform validate`. No GCP resources have been provisioned (`terraform apply` has NOT been executed).
+> **Statut :** Validé localement avec `terraform fmt -check -recursive`, `terraform init -backend=false` et `terraform validate`. Aucune ressource GCP n'a été provisionnée (`terraform apply` n'a PAS été exécuté).
 
-## Provisioned Resources in `main.tf`
+## Ressources provisionnées dans `main.tf`
 
-| Resource | Purpose | Security Controls |
+| Ressource | Rôle | Contrôles de sécurité |
 | --- | --- | --- |
-| `google_service_account.runtime` | Dedicated Cloud Run execution identity | Scoped least-privilege roles only (`logging.logWriter`, per-secret `secretAccessor`, per-bucket `storage.objectUser`). No project Editor/Owner roles. |
-| `google_storage_bucket.medical_documents` | Private medical PDF storage | `uniform_bucket_level_access = true`, `public_access_prevention = "enforced"`, object versioning enabled, `force_destroy = false`, opaque UUID keys only. |
-| `google_secret_manager_secret.app` | Secret containers (zero values in Git) | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `MESSAGE_ENCRYPTION_KEY`, `POSTGRES_PASSWORD`, plus optional `NVIDIA_API_KEY` / `TOKENROUTER_API_KEY` behind boolean flags. |
-| `google_cloud_run_v2_service.api` | Webhook & authenticated doctor API | Explicitly bound via `template.service_account`, bounded CPU/RAM/scaling, startup & liveness probes on `/health`, Secret Manager env refs. |
+| `google_service_account.runtime` | Identité dédiée d'exécution Cloud Run | Rôles restreints au moindre privilège uniquement (`logging.logWriter`, `secretAccessor` par secret, `storage.objectUser` par bucket). Aucun rôle projet Editor/Owner. |
+| `google_storage_bucket.medical_documents` | Stockage privé des PDF médicaux | `uniform_bucket_level_access = true`, `public_access_prevention = "enforced"`, gestion des versions d'objets activée, `force_destroy = false`, clés UUID opaques uniquement. |
+| `google_secret_manager_secret.app` | Conteneurs de secrets (zéro valeur dans Git) | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `MESSAGE_ENCRYPTION_KEY`, `POSTGRES_PASSWORD`, plus `NVIDIA_API_KEY` / `TOKENROUTER_API_KEY` optionnels derrière des indicateurs booléens. |
+| `google_cloud_run_v2_service.api` | API webhook et API médecin authentifiée | Lié explicitement via `template.service_account`, CPU/RAM/mise à l'échelle bornés, sondes de démarrage et de vivacité sur `/health`, références de variables d'environnement Secret Manager. |
 
-## Companion Production Architecture (Documented / Proposed)
+## Architecture de production complémentaire (Documentée / Proposée)
 
-- **Background Worker:** Private Cloud Run v2 service (internal ingress, `min_instance_count = 1`, `cpu_idle = false`) running `python -m predylics.worker --transport whatsapp` under a separate least-privilege worker service account.
-- **Cloud SQL PostgreSQL 17:** Private IP instance attached over Direct VPC Egress / Private Services Access with automated daily backups and point-in-time recovery.
-- **Database Migrations:** Cloud Run Job (`alembic upgrade head`) executed before rolling out a new API/worker revision.
-- **Observability:** Structured JSON logs to Cloud Logging (zero tokens, raw payloads, or PDF contents) and Cloud Monitoring alerts on `/ready`, queue lag, and `UNKNOWN` deliveries.
+- **Worker d'arrière-plan :** Service Cloud Run v2 privé (entrée interne, `min_instance_count = 1`, `cpu_idle = false`) exécutant `python -m predylics.worker --transport whatsapp` sous un compte de service worker distinct au moindre privilège.
+- **Cloud SQL PostgreSQL 17 :** Instance IP privée rattachée via Direct VPC Egress / Private Services Access avec sauvegardes quotidiennes automatisées et restauration à un instant donné.
+- **Migrations de base de données :** Cloud Run Job (`alembic upgrade head`) exécuté avant le déploiement d'une nouvelle révision API/worker.
+- **Observabilité :** Journaux JSON structurés vers Cloud Logging (zéro jeton, payload brut ou contenu PDF) et alertes Cloud Monitoring sur `/ready`, le retard des files et les transmissions en état `UNKNOWN`.
 
-## Local Validation Commands (No Cloud Credentials Required)
+## Commandes de validation locale (Aucun identifiant cloud requis)
 
 ```powershell
 terraform -chdir=infra fmt -check -recursive
@@ -28,11 +28,11 @@ terraform -chdir=infra init -backend=false
 terraform -chdir=infra validate
 ```
 
-## Proposed Secret Manager Bootstrap & Plan Commands (Not Executed)
+## Séquence proposée d'amorçage Secret Manager et de planification (Non exécutée)
 
-> **Important:** `infra/main.tf` intentionally creates Secret Manager **secret containers only** (no `google_secret_manager_secret_version` resources) so secret values never enter Git or Terraform state. Because Cloud Run references `version = "latest"`, initial secret versions must exist before Cloud Run creates its first revision. The production `Dockerfile` installs `".[gcs]"` (`google-cloud-storage`) and wires `GoogleCloudStorageClient` when `MEDICAL_STORAGE_BACKEND = "gcs"`; live GCP bucket verification remains NOT RUN until applied to a real GCP project.
+> **Important :** `infra/main.tf` crée intentionnellement **uniquement les conteneurs de secrets** Secret Manager (aucune ressource `google_secret_manager_secret_version`) afin qu'aucune valeur secrète n'entre dans Git ni dans l'état Terraform. Comme Cloud Run référence `version = "latest"`, les versions initiales des secrets doivent exister avant que Cloud Run ne crée sa première révision. Le `Dockerfile` de production installe `".[gcs]"` (`google-cloud-storage`) et relie `GoogleCloudStorageClient` lorsque `MEDICAL_STORAGE_BACKEND = "gcs"` ; la vérification live sur bucket GCP reste NOT RUN tant que l'infrastructure n'est pas appliquée à un vrai projet GCP.
 
-Two-step bootstrap sequence for a real GCP project:
+Séquence d'amorçage en trois étapes pour un projet GCP réel :
 
 ```powershell
 # Step 1: Create only the Secret Manager containers (no values in Terraform)
