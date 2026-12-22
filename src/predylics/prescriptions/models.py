@@ -36,11 +36,15 @@ class Doctor(Record, Base):
 
 
 class MedicalConfig(Record, Base):
-    """Versioned doctor-controlled receiving WhatsApp business phone ID."""
+    """Versioned doctor-controlled receiving WhatsApp business phone ID and doctor contact."""
 
     __tablename__ = "medical_settings"
     __table_args__ = (
         CheckConstraint("version > 0", name="positive_version"),
+        CheckConstraint(
+            r"doctor_contact_e164 IS NULL OR doctor_contact_e164 ~ '^\+[1-9][0-9]{6,14}$'",
+            name="doctor_contact_e164",
+        ),
         Index(
             "uq_active_medical_config",
             "active",
@@ -50,6 +54,7 @@ class MedicalConfig(Record, Base):
     )
 
     business_id: Mapped[str] = mapped_column(String(128))
+    doctor_contact_e164: Mapped[str | None] = mapped_column(String(20))
     updated_by: Mapped[UUID] = mapped_column(ForeignKey("doctors.id"), index=True)
     version: Mapped[int] = mapped_column(Integer, unique=True)
     active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))

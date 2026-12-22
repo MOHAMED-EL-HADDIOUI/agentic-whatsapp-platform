@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Predylics — Espace Médecin</title>
+  <link rel="stylesheet" href="/doctor/styles.css">
+</head>
+<body>
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
+
+  <!-- Unauthenticated Login Gate -->
+  <main id="login-view" class="login-shell">
+    <section class="login-card">
+      <div class="brand-lockup">
+        <div class="brand-mark" aria-hidden="true">P</div>
+        <div>
+          <h1>Predylics — Espace Médecin</h1>
+          <p class="muted">Gestion déterministe des patients, ordonnances PDF et autorisations</p>
+        </div>
+      </div>
+
+      <div class="security-banner">
+        <strong>Sécurité de session :</strong> authentification vérifiée côté serveur via cookie chiffré
+        <code>HttpOnly; SameSite=Strict</code> avec protection CSRF. Aucun identifiant n'est stocké dans
+        <code>localStorage</code>. Aucun appel IA / LLM n'est utilisé dans le flux médical.
+      </div>
+
+      <form id="login-form" class="stack" autocomplete="off">
+        <label class="field">
+          <span>Jeton d'accès médecin</span>
+          <input
+            id="doctor-token-input"
+            name="token"
+            type="password"
+            required
+            minlength="8"
+            autocomplete="off"
+            placeholder="Collez votre jeton médecin délivré par l'administrateur"
+          >
+        </label>
+        <button type="submit" class="btn btn-primary" id="login-submit">
+          Ouvrir la session sécurisée
+        </button>
+      </form>
+      <p id="login-error" class="error-text hidden" role="alert"></p>
+    </section>
+  </main>
+
+  <!-- Authenticated 5-Section Doctor Console -->
+  <div id="app-view" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand-mark" aria-hidden="true">P</div>
+        <div>
+          <div class="sidebar-title">Predylics</div>
+          <div class="sidebar-subtitle">Espace Médecin</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="Sections médicales">
+        <button type="button" class="nav-item active" data-section="patients">
+          <span>Patients</span>
+          <span class="nav-count" id="count-patients">0</span>
+        </button>
+        <button type="button" class="nav-item" data-section="ordonnances">
+          <span>Ordonnances</span>
+          <span class="nav-count" id="count-prescriptions">0</span>
+        </button>
+        <button type="button" class="nav-item" data-section="autorisations">
+          <span>Autorisations</span>
+          <span class="nav-count badge-amber" id="count-pending">0</span>
+        </button>
+        <button type="button" class="nav-item" data-section="configuration">
+          <span>Configuration</span>
+        </button>
+        <button type="button" class="nav-item" data-section="historique">
+          <span>Historique &amp; traçabilité</span>
+          <span class="nav-count badge-rose hidden" id="count-unknown">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="doctor-badge">
+          <div id="doctor-name" class="doctor-name">—</div>
+          <div id="doctor-username" class="doctor-user muted">—</div>
+        </div>
+        <div class="sidebar-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="refresh-all-btn">Actualiser</button>
+          <button type="button" class="btn btn-danger-outline btn-sm" id="logout-btn">Déconnexion</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="content-area">
+      <header class="topbar">
+        <div>
+          <h2 id="section-title">Patients</h2>
+          <p id="section-subtitle" class="muted">Enregistrement et gestion de l'identité WhatsApp patient</p>
+        </div>
+        <div class="topbar-pills">
+          <span class="pill pill-teal">Zero-AI · Déterministe</span>
+          <span class="pill pill-slate">Stockage PDF privé</span>
+        </div>
+      </header>
+
+      <!-- SECTION 1: PATIENTS -->
+      <section id="section-patients" class="panel-section">
+        <div class="grid-2">
+          <div class="card">
+            <h3>Enregistrer un patient</h3>
+            <p class="muted small">
+              L'identifiant clinique (<code>patient_key</code>) est distinct du numéro WhatsApp patient (E.164).
+            </p>
+            <form id="patient-register-form" class="stack">
+              <label class="field">
+                <span>Identifiant clinique patient</span>
+                <input id="patient-key-input" type="text" required placeholder="ex. P01" maxlength="64">
+              </label>
+              <label class="field">
+                <span>Numéro WhatsApp du patient (E.164)</span>
+                <input id="patient-whatsapp-input" type="tel" required placeholder="ex. +33600000001" maxlength="32">
+              </label>
+              <button type="submit" class="btn btn-primary">Enregistrer le patient</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3>Modifier ou révoquer le numéro WhatsApp d'un patient</h3>
+            <p class="muted small">
+              Toute modification révoque l'ancien lien et consigne un événement d'audit horodaté.
+            </p>
+            <form id="patient-update-form" class="stack">
+              <label class="field">
+                <span>Patient</span>
+                <select id="patient-update-select" required></select>
+              </label>
+              <label class="field">
+                <span>Nouveau numéro WhatsApp patient (E.164)</span>
+                <input id="patient-new-whatsapp" type="tel" required placeholder="+33600000099" maxlength="32">
+              </label>
+              <label class="field">
+                <span>Motif de modification</span>
+                <input id="patient-update-reason" type="text" required placeholder="Changement de téléphone confirmé" maxlength="256">
+              </label>
+              <button type="submit" class="btn btn-secondary">Mettre à jour le numéro WhatsApp</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header-row">
+            <h3>Patients enregistrés</h3>
+            <span class="muted small">Résolution stricte par identifiant WhatsApp vérifié</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Patient Key</th>
+                  <th>Numéro WhatsApp patient</th>
+                  <th>Phone Number ID lié</th>
+                  <th>Statut</th>
+                  <th>Créé le</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="patients-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 2: ORDONNANCES -->
+      <section id="section-ordonnances" class="panel-section hidden">
+        <div class="card">
+          <h3>Téléverser une ordonnance PDF</h3>
+          <p class="muted small">
+            Validation déterministe (<code>%PDF</code>, <code>%%EOF</code>, non chiffré, sans JavaScript actif,
+            empreinte SHA-256, correspondance identifiant patient). Stockage privé par clé UUID opaque —
+            aucune URL publique. Chaque dépôt démarre à l'état <strong>pending</strong> jusqu'à autorisation explicite.
+          </p>
+          <form id="prescription-upload-form" class="grid-form">
+            <label class="field">
+              <span>Patient destinataire</span>
+              <select id="upload-patient-select" required></select>
+            </label>
+            <label class="field">
+              <span>Fichier PDF d'ordonnance</span>
+              <input id="upload-pdf-file" type="file" accept="application/pdf,.pdf" required>
+            </label>
+            <label class="checkbox-field">
+              <input id="upload-replace-checkbox" type="checkbox">
+              <span>Remplacer une ordonnance existante (marquer la précédente <code>superseded</code>)</span>
+            </label>
+            <label class="field">
+              <span>Motif de remplacement (si applicable)</span>
+              <input id="upload-replace-reason" type="text" placeholder="Nouvelle posologie validée" maxlength="256">
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Téléverser et vérifier le PDF</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header-row">
+            <h3>Ordonnances stockées (coffre privé)</h3>
+            <span class="muted small">Documents inaccessibles publiquement</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Patient</th>
+                  <th>Version</th>
+                  <th>Empreinte SHA-256</th>
+                  <th>Taille</th>
+                  <th>Statut d'autorisation</th>
+                  <th>Déposée le</th>
+                </tr>
+              </thead>
+              <tbody id="prescriptions-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 3: AUTORISATIONS -->
+      <section id="section-autorisations" class="panel-section hidden">
+        <div class="card">
+          <div class="card-header-row">
+            <h3>Gestion explicite des autorisations d'envoi</h3>
+            <div class="filter-group">
+              <label class="inline-label">
+                <span>Statut :</span>
+                <select id="auth-status-filter">
+                  <option value="">Tous</option>
+                  <option value="pending">En attente (pending)</option>
+                  <option value="authorized">Autorisées (authorized)</option>
+                  <option value="revoked">Révoquées (revoked)</option>
+                  <option value="superseded">Remplacées (superseded)</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <p class="muted small">
+            Une ordonnance révoquée n'est jamais envoyée — y compris si un envoi était déjà en file d'attente.
+            Avant chaque envoi WhatsApp, les 7 invariants (expéditeur, bilan, ordonnance, autorisation active,
+            non-révocation, numéro E.164, idempotence) sont revalidés sous verrou.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Patient</th>
+                  <th>Ordonnance</th>
+                  <th>Statut</th>
+                  <th>Autorisée le</th>
+                  <th>Révocation / Motif</th>
+                  <th>Actions médecin</th>
+                </tr>
+              </thead>
+              <tbody id="authorizations-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 4: CONFIGURATION -->
+      <section id="section-configuration" class="panel-section hidden">
+        <div class="callout-info">
+          <strong>Séparation stricte des trois paramètres WhatsApp :</strong>
+          <ol>
+            <li><strong>Numéro de contact du médecin (E.164)</strong> — Coordonnée professionnelle du praticien (ne modifie pas le routage webhook ni les inscriptions patients).</li>
+            <li><strong>Meta WhatsApp Business Phone Number ID</strong> — Identifiant numérique Meta Graph API du numéro professionnel recevant les bilans et envoyant les ordonnances. Sa rotation révoque automatiquement les liaisons patients obsolètes.</li>
+            <li><strong>Numéro WhatsApp patient (E.164)</strong> — Géré individuellement dans l'onglet <em>Patients</em>, jamais mélangé avec les paramètres du médecin.</li>
+          </ol>
+          Les jetons d'accès fournisseur (<code>WHATSAPP_ACCESS_TOKEN</code>, <code>WHATSAPP_APP_SECRET</code>) restent exclusivement côté serveur et ne sont jamais exposés dans cette interface.
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>1. Numéro de contact du médecin</h3>
+            <p class="muted small">Format E.164 (ex. <code>+33612345678</code>). Laissez vide pour effacer.</p>
+            <div class="kv-box">
+              <span>Valeur active :</span>
+              <code id="config-doctor-contact">Non défini</code>
+            </div>
+            <form id="doctor-contact-form" class="stack">
+              <label class="field">
+                <span>Contact médecin (E.164)</span>
+                <input id="doctor-contact-input" type="tel" placeholder="+33612345678" maxlength="32">
+              </label>
+              <button type="submit" class="btn btn-primary">Enregistrer le contact médecin</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3>2. Meta WhatsApp Business Phone Number ID</h3>
+            <p class="muted small">
+              Identifiant numérique Meta (ex. <code>1527291037137539</code>).
+              <strong>Attention :</strong> modifier cet ID révoque les inscriptions patients liées à l'ancien numéro.
+            </p>
+            <div class="kv-box">
+              <span>Phone Number ID actif :</span>
+              <code id="config-business-id">—</code>
+            </div>
+            <form id="business-id-form" class="stack">
+              <label class="field">
+                <span>Nouveau Meta Phone Number ID (chiffres uniquement)</span>
+                <input id="business-id-input" type="text" required pattern="[0-9]{1,128}" placeholder="1527291037137539" maxlength="128">
+              </label>
+              <label class="field">
+                <span>Motif de rotation</span>
+                <input id="business-id-reason" type="text" placeholder="Rotation du numéro professionnel" maxlength="256">
+              </label>
+              <button type="submit" class="btn btn-secondary">Mettre à jour le Phone Number ID</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>État opérationnel (lecture seule — aucun secret exposé)</h3>
+          <div class="metrics-row">
+            <div class="metric-tile">
+              <span class="muted small">Version de configuration</span>
+              <strong id="config-version">—</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="muted small">Stockage PDF privé</span>
+              <strong id="config-storage-backend">—</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="muted small">Version Meta Graph API</span>
+              <strong id="config-api-version">—</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="muted small">Jeton fournisseur Meta</span>
+              <strong id="config-token-status">—</strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 5: HISTORIQUE & TRACABILITE -->
+      <section id="section-historique" class="panel-section hidden">
+        <div class="card">
+          <div class="card-header-row">
+            <h3>Suivi des envois d'ordonnances</h3>
+            <label class="inline-label">
+              <span>État :</span>
+              <select id="delivery-status-filter">
+                <option value="">Tous</option>
+                <option value="PENDING">PENDING</option>
+                <option value="PROCESSING">PROCESSING</option>
+                <option value="SENT">SENT</option>
+                <option value="FAILED">FAILED</option>
+                <option value="UNKNOWN">UNKNOWN (réconciliation requise)</option>
+              </select>
+            </label>
+          </div>
+          <p class="muted small">
+            En cas de dépassement de délai réseau ambigu après envoi au fournisseur, le statut passe en
+            <strong>UNKNOWN</strong> sans relance automatique afin d'empêcher tout double envoi.
+            Utilisez la réconciliation manuelle après vérification côté fournisseur.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Delivery ID</th>
+                  <th>Patient</th>
+                  <th>Statut</th>
+                  <th>Tentatives</th>
+                  <th>Message ID fournisseur</th>
+                  <th>Raison / Réconciliation</th>
+                  <th>Horodatage</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="deliveries-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header-row">
+            <h3>Journal d'audit immuable (suppression des doublons &amp; événements sécurité)</h3>
+            <label class="inline-label">
+              <span>Action :</span>
+              <select id="audit-action-filter">
+                <option value="">Toutes les actions</option>
+                <option value="patient_register">patient_register</option>
+                <option value="patient_whatsapp_update">patient_whatsapp_update</option>
+                <option value="prescription_upload">prescription_upload</option>
+                <option value="authorization_approve">authorization_approve</option>
+                <option value="authorization_revoke">authorization_revoke</option>
+                <option value="identity_match">identity_match</option>
+                <option value="report_validate">report_validate</option>
+                <option value="duplicate_suppressed">duplicate_suppressed</option>
+                <option value="dispatch_eligibility">dispatch_eligibility</option>
+                <option value="medical_dispatch">medical_dispatch</option>
+                <option value="delivery_reconcile">delivery_reconcile</option>
+                <option value="medical_number_update">medical_number_update</option>
+                <option value="doctor_contact_update">doctor_contact_update</option>
+              </select>
+            </label>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Horodatage</th>
+                  <th>Acteur</th>
+                  <th>Action</th>
+                  <th>Résultat</th>
+                  <th>Code motif</th>
+                  <th>Corrélation</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Action Dialog Modal (Revoke / Reconcile) -->
+  <dialog id="action-dialog" class="modal-dialog">
+    <form id="action-dialog-form" class="stack">
+      <h3 id="dialog-title">Confirmation</h3>
+      <p id="dialog-description" class="muted small"></p>
+      <div id="dialog-fields" class="stack"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="dialog-cancel-btn">Annuler</button>
+        <button type="submit" class="btn btn-primary" id="dialog-confirm-btn">Confirmer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/doctor/app.js" defer></script>
+</body>
+</html>

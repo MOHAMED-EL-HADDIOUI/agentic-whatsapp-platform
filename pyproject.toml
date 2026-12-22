@@ -39,6 +39,9 @@ where = ["src"]
 include = ["predylics*"]
 namespaces = false
 
+[tool.setuptools.package-data]
+"predylics.api" = ["console/*"]
+
 [tool.ruff]
 target-version = "py312"
 line-length = 100

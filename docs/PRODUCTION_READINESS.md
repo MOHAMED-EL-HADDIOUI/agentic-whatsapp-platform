@@ -8,8 +8,8 @@ This document defines operational readiness, monitoring metrics, alerting thresh
 
 | Component | Classification | Notes |
 | --- | --- | --- |
-| FastAPI API (`/health`, `/ready`, `/webhooks/whatsapp`, `/api/medical/*`) | **IMPLEMENTED AND TESTED** | Verified via unit and PostgreSQL 17 integration tests. |
-| PostgreSQL schema & Alembic migrations (`0001`–`0004`) | **IMPLEMENTED AND TESTED** | Verified `upgrade head`, `alembic check`, downgrade `0003`, re-upgrade. |
+| FastAPI API & `/doctor` console (`/health`, `/ready`, `/webhooks/whatsapp`, `/api/medical/*`, `/doctor`) | **IMPLEMENTED AND TESTED** | Verified via unit and PostgreSQL 17 integration tests (encrypted `HttpOnly` sessions, CSRF, CSP, zero `localStorage`). |
+| PostgreSQL schema & Alembic migrations (`0001`–`0005`) | **IMPLEMENTED AND TESTED** | Verified `upgrade head`, `alembic check`, downgrade `0003`, re-upgrade. |
 | Transactional inbox/outbox, leases, fencing, status reconciliation | **IMPLEMENTED AND TESTED** | Verified concurrent workers, expired leases, replay protection. |
 | PIOLET deterministic quoting, replacement, cancellation, atomic stock | **IMPLEMENTED AND TESTED** | Verified `7 m² STD` (3 panels, €27.60), `5 m² HYD` (2 panels, €29.60), `5 HYD panels` (€74.00), concurrency. |
 | Deterministic medical workflow (identity, PDF validation, private storage, doctor auth, revocation-before-dispatch, `UNKNOWN` reconciliation) | **IMPLEMENTED AND TESTED** | Verified offline with all 4 supplied synthetic fixtures and zero AI/LLM calls. |

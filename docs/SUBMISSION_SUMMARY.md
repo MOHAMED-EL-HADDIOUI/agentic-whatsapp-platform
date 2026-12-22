@@ -7,7 +7,7 @@
 ## 1. Architecture Overview
 
 Predylics is a modular Python 3.12 / FastAPI / PostgreSQL 17 platform consisting of:
-- **HTTP API (`src/main.py`, `src/predylics/api/`)**: Meta WhatsApp webhook ingress (`GET`/`POST /webhooks/whatsapp`), liveness/readiness probes (`/health`, `/ready`), and authenticated doctor management endpoints (`/api/medical/*`).
+- **HTTP API (`src/main.py`, `src/predylics/api/`)**: Meta WhatsApp webhook ingress (`GET`/`POST /webhooks/whatsapp`), liveness/readiness probes (`/health`, `/ready`), authenticated doctor management API (`/api/medical/*`), and zero-dependency built-in **Espace Médecin** web console (`/doctor`) with encrypted `HttpOnly` sessions and CSRF protection.
 - **Transactional Messaging Core (`src/predylics/messaging/`)**: Durable PostgreSQL inbox/outbox with unique provider deduplication, per-conversation ordering, bounded leases with fencing tokens, Fernet-encrypted transient payloads, and delivery status reconciliation (`accepted`, `sent`, `delivered`, `read`, `failed`, `unknown`).
 - **Background Worker (`src/predylics/worker.py`)**: Processes queued messages outside database transactions, commits domain transitions atomically, and dispatches replies via pluggable transports (offline recording simulator by default; opt-in Meta Cloud API via `--transport whatsapp`).
 
@@ -30,7 +30,7 @@ Predylics is a modular Python 3.12 / FastAPI / PostgreSQL 17 platform consisting
 ## 3. Technology Stack
 
 - **Backend:** Python 3.12, FastAPI, Uvicorn, Pydantic v2, `httpx`, `pypdf`, `cryptography`
-- **Database:** PostgreSQL 17, SQLAlchemy 2.0 (async + `asyncpg`), Alembic (`0001`–`0004`)
+- **Database:** PostgreSQL 17, SQLAlchemy 2.0 (async + `asyncpg`), Alembic (`0001`–`0005`)
 - **Quality & Testing:** pytest, pytest-asyncio, Ruff
 - **Container & Infra:** Multi-stage non-root Docker (UID `10001`), Docker Compose, Terraform (`hashicorp/google ~> 6.0`), GitHub Actions
 
@@ -44,8 +44,8 @@ Predylics is a modular Python 3.12 / FastAPI / PostgreSQL 17 platform consisting
 
 ## 5. Automated Test, Validation & Live Rehearsal Results
 
-- **Unit tests (`pytest -q --ignore=tests/integration`)**: **184 passed, 1 skipped** (opt-in live smoke test).
-- **PostgreSQL 17 integration tests**: **44 passed** (full suite: **228 passed, 1 skipped, 0 failed**).
+- **Unit tests (`pytest -q --ignore=tests/integration`)**: **186 passed, 1 skipped** (opt-in live smoke test).
+- **PostgreSQL 17 integration tests**: **45 passed** (full suite: **231 passed, 1 skipped, 0 failed**).
 - **Static & dependency checks**: `ruff check .`, `ruff format --check .`, `pip check` — **PASS**.
 - **Migrations**: `alembic upgrade head`, `alembic check` (zero drift), `alembic downgrade 0003`, `alembic upgrade head` — **PASS**.
 - **Docker**: `docker compose config --quiet`, `docker compose --profile simulation config --quiet`, `docker build -t predylics:final-audit .` (UID `10001`, zero `.pdf`/`.env`/dev packages) — **PASS**.

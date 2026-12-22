@@ -31,7 +31,13 @@ def test_medical_and_storage_modules_never_import_ai_or_llm_providers() -> None:
     targets = list((ROOT / "src" / "predylics" / "prescriptions").glob("*.py")) + list(
         (ROOT / "src" / "predylics" / "storage").glob("*.py")
     )
-    targets.append(ROOT / "src" / "predylics" / "api" / "medical.py")
+    targets.extend(
+        [
+            ROOT / "src" / "predylics" / "api" / "medical.py",
+            ROOT / "src" / "predylics" / "api" / "doctor_session.py",
+            ROOT / "src" / "predylics" / "api" / "doctor_console.py",
+        ]
+    )
     assert targets
     for file_path in targets:
         imports = _imported_modules(file_path)

@@ -17,12 +17,23 @@ from fastapi import (
     HTTPException,
     Query,
     Request,
+    Response,
     UploadFile,
 )
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from predylics.api.doctor_session import (
+    SESSION_COOKIE_NAME,
+    clear_session_cookie,
+    create_session_cookie_value,
+    decode_session_cookie_value,
+    set_session_cookie,
+    token_fingerprint,
+    verify_csrf,
+    verify_same_origin,
+)
 from predylics.audit.models import AuditEvent
 from predylics.config import Settings
 from predylics.db.session import get_session
@@ -31,6 +42,7 @@ from predylics.prescriptions.auth import authenticate_doctor, create_doctor
 from predylics.prescriptions.models import (
     Authorization,
     Delivery,
+    Doctor,
     MedicalConfig,
     Patient,
     Prescription,
@@ -45,6 +57,7 @@ from predylics.prescriptions.service import (
     revoke_authorization,
     revoke_patient_registration,
     update_business_number,
+    update_doctor_contact,
     update_patient_whatsapp,
     upload_prescription,
 )
@@ -76,6 +89,41 @@ class BusinessNumberUpdateRequest(BaseModel):
 class BusinessConfigResponse(BaseModel):
     business_id: str
     version: int | None
+
+
+class MedicalConsoleConfigResponse(BaseModel):
+    business_id: str
+    doctor_contact_e164: str | None = None
+    version: int | None
+    storage_backend: str = "local"
+    whatsapp_api_version: str = "v22.0"
+    whatsapp_access_token_configured: bool = False
+
+
+class DoctorContactUpdateRequest(BaseModel):
+    contact_number: str | None = Field(default=None, max_length=32)
+
+
+class DoctorSessionLoginRequest(BaseModel):
+    token: str = Field(min_length=8, max_length=256, repr=False)
+
+
+class PrescriptionWithPatientSummary(BaseModel):
+    prescription_id: UUID
+    patient_id: UUID
+    patient_key: str
+    version: int
+    sha256: str
+    byte_size: int | None
+    uploaded_by: UUID | None
+    authorization_id: UUID | None
+    authorization_status: str | None
+    approved_by: UUID | None
+    authorized_at: datetime | None
+    revoked_at: datetime | None
+    revocation_reason: str | None
+    superseded_by_prescription_id: UUID | None
+    created_at: datetime
 
 
 class PatientRegisterRequest(BaseModel):
@@ -205,41 +253,89 @@ class AuthenticatedDoctor(BaseModel):
     role: str
 
 
-async def require_doctor(
-    session: Annotated[AsyncSession, Depends(get_session)],
-    authorization: Annotated[str | None, Header()] = None,
-) -> AuthenticatedDoctor:
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(
-            status_code=401,
-            detail="Doctor authentication required",
-            headers={"WWW-Authenticate": "Bearer"},
+class DoctorSessionResponse(BaseModel):
+    authenticated: bool
+    doctor: AuthenticatedDoctor
+    csrf_token: str = Field(repr=False)
+
+
+async def _resolve_session_doctor(
+    request: Request, session: AsyncSession
+) -> tuple[AuthenticatedDoctor | None, str | None]:
+    """Validate HttpOnly session cookie against live unrevoked Doctor row."""
+    raw_cookie = request.cookies.get(SESSION_COOKIE_NAME)
+    if not raw_cookie:
+        return None, None
+    config: Settings = request.app.state.settings
+    claims = decode_session_cookie_value(config, raw_cookie)
+    if claims is None:
+        return None, None
+    doctor = await session.scalar(
+        select(Doctor).where(
+            Doctor.id == claims.doctor_id,
+            Doctor.revoked_at.is_(None),
+            Doctor.role == "doctor",
         )
-    raw_token = authorization.removeprefix("Bearer ").strip()
-    if not raw_token:
-        raise HTTPException(
-            status_code=401,
-            detail="Doctor authentication required",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    doctor = await authenticate_doctor(session, raw_token)
-    result = (
+    )
+    if doctor is None or not hmac.compare_digest(
+        token_fingerprint(doctor.token_hash), claims.token_fingerprint
+    ):
+        return None, None
+    if not verify_csrf(request, claims):
+        if session.in_transaction():
+            await session.rollback()
+        raise HTTPException(status_code=403, detail="csrf_validation_failed")
+    return (
         AuthenticatedDoctor(
             id=doctor.id,
             username=doctor.username,
             display_name=doctor.display_name,
             role=doctor.role,
-        )
-        if doctor is not None
-        else None
+        ),
+        claims.csrf_token,
     )
+
+
+async def require_doctor(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> AuthenticatedDoctor:
+    result: AuthenticatedDoctor | None = None
+    if authorization is not None:
+        if not authorization.startswith("Bearer "):
+            raise HTTPException(
+                status_code=401,
+                detail="Doctor authentication required",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        raw_token = authorization.removeprefix("Bearer ").strip()
+        if not raw_token:
+            raise HTTPException(
+                status_code=401,
+                detail="Doctor authentication required",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        doctor = await authenticate_doctor(session, raw_token)
+        if doctor is not None:
+            result = AuthenticatedDoctor(
+                id=doctor.id,
+                username=doctor.username,
+                display_name=doctor.display_name,
+                role=doctor.role,
+            )
+    else:
+        result, _ = await _resolve_session_doctor(request, session)
+
     # Close the implicit read-only transaction so write handlers can open session.begin().
     if session.in_transaction():
         await session.rollback()
     if result is None:
         raise HTTPException(
             status_code=401,
-            detail="Invalid or revoked doctor credentials",
+            detail="Doctor authentication required"
+            if authorization is None
+            else "Invalid or revoked doctor credentials",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return result
@@ -286,22 +382,136 @@ async def bootstrap_doctor(
     )
 
 
-@router.get("/config", response_model=BusinessConfigResponse)
+@router.post("/session/login", response_model=DoctorSessionResponse)
+async def doctor_session_login(
+    payload: DoctorSessionLoginRequest,
+    request: Request,
+    response: Response,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> DoctorSessionResponse:
+    if not verify_same_origin(request):
+        raise HTTPException(status_code=403, detail="cross_origin_rejected")
+    config: Settings = request.app.state.settings
+    doctor = await authenticate_doctor(session, payload.token.strip())
+    if doctor is None:
+        if session.in_transaction():
+            await session.rollback()
+        raise HTTPException(status_code=401, detail="Invalid or revoked doctor credentials")
+    doc_info = AuthenticatedDoctor(
+        id=doctor.id,
+        username=doctor.username,
+        display_name=doctor.display_name,
+        role=doctor.role,
+    )
+    token_hash = doctor.token_hash
+    if session.in_transaction():
+        await session.rollback()
+    try:
+        sealed, csrf_token = create_session_cookie_value(
+            config, doctor_id=doc_info.id, token_hash=token_hash
+        )
+    except ValueError:
+        raise HTTPException(status_code=503, detail="Session encryption not configured") from None
+    async with session.begin():
+        session.add(
+            AuditEvent(
+                correlation_id=doc_info.id,
+                actor_id=doc_info.id,
+                actor_role="doctor",
+                action="doctor_session_login",
+                outcome="authenticated",
+                resource_id=doc_info.id,
+            )
+        )
+    set_session_cookie(response, request, sealed)
+    response.headers["Cache-Control"] = "no-store"
+    return DoctorSessionResponse(authenticated=True, doctor=doc_info, csrf_token=csrf_token)
+
+
+@router.get("/session/me", response_model=DoctorSessionResponse)
+async def doctor_session_me(
+    request: Request,
+    response: Response,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> DoctorSessionResponse:
+    doc_info, csrf_token = await _resolve_session_doctor(request, session)
+    if session.in_transaction():
+        await session.rollback()
+    if doc_info is None or csrf_token is None:
+        raise HTTPException(status_code=401, detail="Doctor session required")
+    response.headers["Cache-Control"] = "no-store"
+    return DoctorSessionResponse(authenticated=True, doctor=doc_info, csrf_token=csrf_token)
+
+
+@router.post("/session/logout", response_model=dict[str, str])
+async def doctor_session_logout(
+    request: Request,
+    response: Response,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, str]:
+    doc_info, _ = await _resolve_session_doctor(request, session)
+    if session.in_transaction():
+        await session.rollback()
+    if doc_info is not None:
+        async with session.begin():
+            session.add(
+                AuditEvent(
+                    correlation_id=doc_info.id,
+                    actor_id=doc_info.id,
+                    actor_role="doctor",
+                    action="doctor_session_logout",
+                    outcome="logged_out",
+                    resource_id=doc_info.id,
+                )
+            )
+    clear_session_cookie(response, request)
+    response.headers["Cache-Control"] = "no-store"
+    return {"status": "logged_out"}
+
+
+def _config_response(
+    config: Settings,
+    *,
+    business_id: str,
+    doctor_contact_e164: str | None,
+    version: int | None,
+) -> MedicalConsoleConfigResponse:
+    return MedicalConsoleConfigResponse(
+        business_id=business_id,
+        doctor_contact_e164=doctor_contact_e164,
+        version=version,
+        storage_backend=config.medical_storage_backend,
+        whatsapp_api_version=config.whatsapp_api_version,
+        whatsapp_access_token_configured=config.whatsapp_access_token is not None,
+    )
+
+
+@router.get("/config", response_model=MedicalConsoleConfigResponse)
 async def get_medical_config(
     request: Request,
     doctor: Annotated[AuthenticatedDoctor, Depends(require_doctor)],
     session: Annotated[AsyncSession, Depends(get_session)],
-) -> BusinessConfigResponse:
+) -> MedicalConsoleConfigResponse:
     _ = doctor
     config: Settings = request.app.state.settings
     row = await session.scalar(select(MedicalConfig).where(MedicalConfig.active.is_(True)))
     if row is not None:
-        return BusinessConfigResponse(business_id=row.business_id, version=row.version)
+        return _config_response(
+            config,
+            business_id=row.business_id,
+            doctor_contact_e164=row.doctor_contact_e164,
+            version=row.version,
+        )
     try:
         business_id = await active_business_id(session, config)
     except MedicalServiceError as exc:
         raise _to_http(exc) from None
-    return BusinessConfigResponse(business_id=business_id, version=None)
+    return _config_response(
+        config,
+        business_id=business_id,
+        doctor_contact_e164=None,
+        version=None,
+    )
 
 
 @router.put("/config/business-number", response_model=BusinessConfigResponse)
@@ -321,6 +531,32 @@ async def set_business_number(
     except MedicalServiceError as exc:
         raise _to_http(exc) from None
     return BusinessConfigResponse(business_id=updated.business_id, version=updated.version)
+
+
+@router.put("/config/contact-number", response_model=MedicalConsoleConfigResponse)
+async def set_doctor_contact(
+    payload: DoctorContactUpdateRequest,
+    request: Request,
+    doctor: Annotated[AuthenticatedDoctor, Depends(require_doctor)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> MedicalConsoleConfigResponse:
+    config: Settings = request.app.state.settings
+    try:
+        async with session.begin():
+            updated = await update_doctor_contact(
+                session,
+                doctor_id=doctor.id,
+                contact_number=payload.contact_number,
+                settings=config,
+            )
+    except MedicalServiceError as exc:
+        raise _to_http(exc) from None
+    return _config_response(
+        config,
+        business_id=updated.business_id,
+        doctor_contact_e164=updated.doctor_contact_e164,
+        version=updated.version,
+    )
 
 
 @router.post("/patients", response_model=PatientResponse, status_code=201)
@@ -554,6 +790,58 @@ async def revoke_authorization_endpoint(
         revocation_reason=auth.revocation_reason,
         superseded_by_prescription_id=auth.superseded_by_prescription_id,
     )
+
+
+@router.get("/prescriptions", response_model=list[PrescriptionWithPatientSummary])
+async def list_prescriptions(
+    doctor: Annotated[AuthenticatedDoctor, Depends(require_doctor)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    patient_id: UUID | None = None,
+    status: str | None = None,
+) -> list[PrescriptionWithPatientSummary]:
+    _ = doctor
+    query = (
+        select(Prescription, Patient.patient_key)
+        .join(Patient, Patient.id == Prescription.patient_id)
+        .order_by(Prescription.created_at.desc())
+        .limit(200)
+    )
+    if patient_id is not None:
+        query = query.where(Prescription.patient_id == patient_id)
+    rows = (await session.execute(query)).all()
+    results: list[PrescriptionWithPatientSummary] = []
+    for p, patient_key in rows:
+        auth = await session.scalar(
+            select(Authorization)
+            .where(Authorization.prescription_id == p.id)
+            .order_by(Authorization.created_at.desc())
+            .limit(1)
+        )
+        auth_status = auth.status if auth else None
+        if status is not None and auth_status != status:
+            continue
+        results.append(
+            PrescriptionWithPatientSummary(
+                prescription_id=p.id,
+                patient_id=p.patient_id,
+                patient_key=patient_key,
+                version=p.version,
+                sha256=p.digest.hex(),
+                byte_size=p.byte_size,
+                uploaded_by=p.uploaded_by,
+                authorization_id=auth.id if auth else None,
+                authorization_status=auth_status,
+                approved_by=auth.approved_by if auth else None,
+                authorized_at=auth.authorized_at if auth else None,
+                revoked_at=auth.revoked_at if auth else None,
+                revocation_reason=auth.revocation_reason if auth else None,
+                superseded_by_prescription_id=(
+                    auth.superseded_by_prescription_id if auth else None
+                ),
+                created_at=p.created_at,
+            )
+        )
+    return results
 
 
 @router.get("/patients/{patient_id}/history", response_model=PatientHistoryResponse)

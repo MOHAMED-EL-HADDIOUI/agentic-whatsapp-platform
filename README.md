@@ -11,7 +11,7 @@
 ![Docker](https://img.shields.io/badge/Docker-Non--Root_UID_10001-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 ![Terraform](https://img.shields.io/badge/Terraform-GCP_Validated-7B42BC?style=for-the-badge&logo=terraform&logoColor=white)
 
-![Local Suite: 228 Passed · 1 Skipped](https://img.shields.io/badge/Local_PostgreSQL_17_Suite-228_Passed_%C2%B7_1_Skipped-10B981?style=flat-square)
+![Local Suite: 231 Passed · 1 Skipped](https://img.shields.io/badge/Local_PostgreSQL_17_Suite-231_Passed_%C2%B7_1_Skipped-10B981?style=flat-square)
 ![Meta Sandbox: Text & PDF Rehearsed](https://img.shields.io/badge/Meta_Sandbox_Rehearsal-Text_%26_PDF_Verified-0EA5E9?style=flat-square)
 ![French STT: faster-whisper Verified](https://img.shields.io/badge/French_STT-faster--whisper_Verified_Locally-6366F1?style=flat-square)
 ![Medical Core: Zero-AI](https://img.shields.io/badge/Medical_Workflow-Zero--AI_Deterministic-F43F5E?style=flat-square)
@@ -53,7 +53,7 @@
 
 - **Zero-AI guarantee:** Never imports or invokes any LLM, embeddings, or speech provider (verified by AST & runtime tests).
 - **Verified identity:** Resolves verified WhatsApp sender ID -> normalized E.164 registration -> separate clinical `patient_key` **before** fetching media.
-- **Doctor-controlled grants:** Authenticated `/api/medical/*` API & CLI (`pending` -> explicit `authorize` / `revoke` / `replace`) without editing code or SQL.
+- **Doctor-controlled grants & `/doctor` console:** Built-in zero-dependency FastAPI **Espace Médecin** (`/doctor`) + `/api/medical/*` API & CLI with encrypted `HttpOnly; SameSite=Strict` sessions, CSRF protection (no `localStorage`), and 5 sections (*Patients*, *Ordonnances*, *Autorisations*, *Configuration*, *Historique & traçabilité*).
 - **Private vault & safety:** `%PDF` signature + SHA-256 checks, opaque UUID storage, 7-point pre-dispatch revalidation, and `UNKNOWN`-state reconciliation (no blind retries on timeout).
 
 </td>
@@ -65,7 +65,7 @@
 | Deliverable | Repository Location | Observed Status |
 | --- | --- | --- |
 | Exercise 1 — PIOLET Ordering | [src/predylics/orders/](src/predylics/orders/), [src/predylics/ai/](src/predylics/ai/) | **Implemented & tested** (unit + PG 17 + local `faster-whisper` + Meta sandbox text) |
-| Exercise 2 — Medical Automation | [src/predylics/prescriptions/](src/predylics/prescriptions/), [src/predylics/storage/](src/predylics/storage/), [src/predylics/api/medical.py](src/predylics/api/medical.py) | **Implemented & tested** (unit + PG 17 + Meta sandbox synthetic P01/P02) |
+| Exercise 2 — Medical Automation | [src/predylics/prescriptions/](src/predylics/prescriptions/), [src/predylics/storage/](src/predylics/storage/), [src/predylics/api/medical.py](src/predylics/api/medical.py), [src/predylics/api/doctor_console.py](src/predylics/api/doctor_console.py) | **Implemented & tested** (unit + PG 17 + `/doctor` UI + Meta sandbox P01/P02) |
 | WhatsApp Cloud API Adapter | [src/predylics/whatsapp/](src/predylics/whatsapp/), [src/predylics/api/webhook.py](src/predylics/api/webhook.py) | **Implemented & live-rehearsed** (Meta sandbox + mocked Graph API tests) |
 | Production Docker Hardening | [Dockerfile](Dockerfile), [.dockerignore](.dockerignore), [compose.yaml](compose.yaml) | **Implemented & tested** (multi-stage non-root UID `10001`) |
 | GCP Terraform Foundation | [infra/main.tf](infra/main.tf), [infra/variables.tf](infra/variables.tf), [infra/outputs.tf](infra/outputs.tf), [infra/versions.tf](infra/versions.tf) | **Implemented & validated** (`fmt`, `init -backend=false`, `validate`; `apply` NOT RUN) |
@@ -115,12 +115,12 @@ flowchart TB
 │   └── versions.tf, variables.tf, main.tf, outputs.tf, README.md, .gitignore
 ├── migrations/
 │   ├── env.py
-│   └── versions/              # 0001_initial_persistence .. 0004_medical_workflow
+│   └── versions/              # 0001_initial_persistence .. 0005_doctor_contact_number
 ├── src/
 │   ├── main.py                # FastAPI app factory
 │   └── predylics/
 │       ├── config.py, logging.py, worker.py
-│       ├── api/               # status.py, webhook.py, medical.py, errors.py
+│       ├── api/               # status.py, webhook.py, medical.py, doctor_session.py, doctor_console.py, console/, errors.py
 │       ├── whatsapp/          # events.py, client.py, audio.py, status.py, smoke.py
 │       ├── messaging/         # models.py, envelopes.py, ingress.py, processing.py, dispatch.py
 │       ├── orders/            # models.py, language.py, interpretation.py, service.py, persistence.py, handler.py, seed.py
@@ -143,7 +143,7 @@ flowchart TB
 ### Technology Stack
 
 - **Runtime:** Python 3.12, FastAPI, Uvicorn, Pydantic v2 (`pydantic-settings`), `httpx`
-- **Persistence:** PostgreSQL 17, SQLAlchemy 2.0 (async + `asyncpg`), Alembic (`0001`–`0004`), immutability triggers
+- **Persistence:** PostgreSQL 17, SQLAlchemy 2.0 (async + `asyncpg`), Alembic (`0001`–`0005`), immutability triggers
 - **Security & Crypto:** `cryptography` (Fernet transient payload encryption), constant-time HMAC-SHA256 webhooks, SHA-256 tokens & document digests
 - **PDF & Audio:** `pypdf` (deterministic structure validation & clinical ID extraction), optional `faster-whisper` + FFmpeg (orders speech only)
 - **Quality & Cloud:** Ruff, pytest, pytest-asyncio, multi-stage Docker, Terraform (`hashicorp/google ~> 6.0`), GitHub Actions
@@ -177,12 +177,12 @@ Verified reference scenarios ([test_piolet.py](tests/integration/test_piolet.py)
 Zero-AI workflow managed without editing Python, SQL, or environment variables:
 
 1. **Bootstrap a doctor:** `python -m predylics.prescriptions.manage create-doctor --username dr.alice --display-name "Dr Alice"`
-2. **Manage patients, grants & business number** (`Authorization: Bearer <token>`):
-   - `POST /api/medical/patients` — separate `patient_key` + normalized E.164 `whatsapp_number` (active uniqueness enforced in PostgreSQL).
-   - `POST /api/medical/patients/{id}/prescriptions` — validates `%PDF` header, `%%EOF`, page/size limits, non-encryption, active JS blocking, filename traversal, SHA-256, and clinical patient ID; stores privately under opaque UUID key; starts **`pending`**.
-   - `POST /api/medical/authorizations/{id}/authorize` & `/revoke` — explicit doctor state transitions; revoking blocks even already-queued deliveries.
-   - `PUT /api/medical/config/business-number` — rotates the doctor's WhatsApp Business number dynamically without code edits.
-   - `POST /api/medical/deliveries/{id}/reconcile` — manual doctor reconciliation for `UNKNOWN` timeout outcomes.
+2. **Use the built-in FastAPI console at `http://127.0.0.1:8000/doctor`** (*Predylics — Espace Médecin*, zero Node.js/React, `HttpOnly; SameSite=Strict` encrypted session cookie + CSRF header, never stores credentials in `localStorage`) — or call `/api/medical/*` directly (`Authorization: Bearer <token>`):
+   - **Patients** (`POST /api/medical/patients`, `PUT /api/medical/patients/{id}/whatsapp`, `POST .../registration/revoke`) — manages patient clinical ID (`patient_key`) and patient E.164 WhatsApp number separately.
+   - **Ordonnances** (`POST /api/medical/patients/{id}/prescriptions`, `GET /api/medical/prescriptions`) — validates `%PDF`, `%%EOF`, page/size limits, non-encryption, active JS blocking, path traversal, SHA-256, and clinical patient ID; stores privately under opaque UUID key; starts **`pending`**.
+   - **Autorisations** (`POST /api/medical/authorizations/{id}/authorize` & `/revoke`) — explicit doctor approval, immediate revocation (blocking even queued deliveries), and version replacement.
+   - **Configuration** (`PUT /api/medical/config/contact-number` & `PUT /api/medical/config/business-number`) — strictly separates the **doctor's contact number (E.164)**, the **Meta WhatsApp Business Phone Number ID**, and **patient WhatsApp numbers**; never exposes provider access tokens.
+   - **Historique & traçabilité** (`GET /api/medical/deliveries`, `POST /api/medical/deliveries/{id}/reconcile`, `GET /api/medical/audit`) — delivery states, duplicate suppression, immutable audit trail, and manual `UNKNOWN` reconciliation.
 3. **Supplied synthetic fixtures:** Verified `bilan-P01.pdf` -> `ordonnance-P01.pdf` and `bilan-P02.pdf` -> `ordonnance-P02.pdf`; cross-patient swaps (`P01` <-> `P02`), unregistered senders, pending/revoked/superseded grants, duplicate webhooks, and tampered storage bytes produce **zero deliveries**.
 
 ![Divider](docs/assets/pulse-divider.svg)
@@ -282,7 +282,7 @@ pip check
 
 | Category | Verified Evidence / Honest Scope |
 | --- | --- |
-| **Implemented & Tested (Offline + PG 17)** | `pytest -q` on disposable PostgreSQL 17: **228 passed, 1 skipped** (184 unit + 44 PG integration; 1 opt-in live smoke skipped). `ruff check .`, `ruff format --check .`, `pip check`, `alembic upgrade head` / `check` / `downgrade 0003` / re-upgrade, `docker compose config --quiet`, `docker build` (UID `10001`, zero `.pdf`/`.env`), and `terraform -chdir=infra fmt -check -recursive` / `init -backend=false` / `validate`: all **PASS**. |
+| **Implemented & Tested (Offline + PG 17)** | `pytest -q` on disposable PostgreSQL 17: **231 passed, 1 skipped** (186 unit + 45 PG integration; 1 opt-in live smoke skipped). `ruff check .`, `ruff format --check .`, `pip check`, `alembic upgrade head` / `check` / `downgrade 0003` / re-upgrade (`0001`–`0005`), `docker compose config --quiet`, `docker build` (UID `10001`, zero `.pdf`/`.env`), and `terraform -chdir=infra fmt -check -recursive` / `init -backend=false` / `validate`: all **PASS**. |
 | **Local French Speech-to-Text (`faster-whisper`)** | Installed `faster-whisper==1.2.1` (`pip install -e ".[dev,speech]"`) with local `Systran/faster-whisper-base` (int8 CPU) in gitignored `speech-models/fr/`. Verified end-to-end `WhatsAppAudioTranscriber` -> Ogg/Opus -> FFmpeg 16 kHz WAV -> `LocalSpeech.from_model` -> `interpret()` -> deterministic PIOLET calculation (`"Il me faut 7 mètres carrés de plaques standard."` -> `STD`, `3 panels`, `27,60 €`). |
 | **Live Meta WhatsApp Sandbox Rehearsal** *(redacted, synthetic fixtures only)* | Live HTTPS webhook challenge (`GET /webhooks/whatsapp` -> `200 OK`) & `messages` subscription via Meta Cloud API + Cloudflare Tunnel. **Exercise 1 (PIOLET):** `7 m² STD` -> **Devis 1** (`3 pièces STD`, `27,60 €`) -> `5 pièces HYD` -> invalidated Devis 1, rejected stale `Je valide le devis 1`, issued **Devis 2** (`74,00 €`) -> `Je valide le devis 2` -> `"Votre commande est confirmée !"` (`HYD: 12 -> 7`, all 7 replies confirmed `delivered` via 21 Meta status webhooks). **Exercise 2 (Medical P01/P02):** Registered synthetic `P01` and authorized `ordonnance-P01.pdf` via `/api/medical/*`; `bilan-P02.pdf` rejected (`patient_identifier_mismatch`, 0 deliveries); `bilan-P01.pdf` dispatched `prescription.pdf` (`ordonnance-P01.pdf`) in the same thread (`Delivery.status=SENT`, `Outbox.state=delivered`). |
 | **Implemented, Not Live-Verified** | Live NVIDIA / TokenRouter HTTP inference, live handset voice notes over Meta Cloud API transport (local `faster-whisper` Ogg/Opus voice-to-quote pipeline verified offline), and a concrete `google-cloud-storage` SDK implementation of `CloudObjectClient` (`CloudObjectStorage` adapter + protocol is tested with an in-memory fake). |

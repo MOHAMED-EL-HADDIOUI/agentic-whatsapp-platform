@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from predylics.api.doctor_console import router as doctor_console_router
 from predylics.api.errors import register_exception_handlers
 from predylics.api.medical import router as medical_router
 from predylics.api.status import router
@@ -38,6 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_exception_handlers(app)
     app.include_router(router)
     app.include_router(medical_router)
+    app.include_router(doctor_console_router)
     if config.whatsapp_app_secret:
         app.include_router(webhook_router)
     return app

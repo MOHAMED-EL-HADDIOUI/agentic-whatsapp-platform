@@ -90,6 +90,7 @@ async def update_business_number(
 
     updated = MedicalConfig(
         business_id=cleaned,
+        doctor_contact_e164=current.doctor_contact_e164 if current is not None else None,
         updated_by=doctor_id,
         version=max_version + 1,
         active=True,
@@ -102,6 +103,57 @@ async def update_business_number(
             actor_id=doctor_id,
             actor_role="doctor",
             action="medical_number_update",
+            outcome="updated",
+            resource_id=updated.id,
+            version=updated.version,
+        )
+    )
+    return updated
+
+
+async def update_doctor_contact(
+    db: AsyncSession,
+    *,
+    doctor_id: UUID,
+    contact_number: str | None,
+    settings: Settings,
+) -> MedicalConfig:
+    """Update the doctor's E.164 contact number without altering Meta business ID bindings."""
+    cleaned_contact: str | None = None
+    if contact_number is not None and contact_number.strip():
+        try:
+            cleaned_contact = normalize_e164(contact_number)
+        except IdentityError as exc:
+            raise MedicalServiceError(exc.reason_code, 400) from None
+
+    current = await db.scalar(
+        select(MedicalConfig).where(MedicalConfig.active.is_(True)).with_for_update()
+    )
+    business_id = (
+        current.business_id if current is not None else settings.effective_medical_phone_id
+    )
+    if not business_id:
+        raise MedicalServiceError("medical_number_unconfigured", 400)
+    max_version = await db.scalar(select(func.coalesce(func.max(MedicalConfig.version), 0))) or 0
+    if current is not None:
+        current.active = False
+        await db.flush()
+
+    updated = MedicalConfig(
+        business_id=business_id,
+        doctor_contact_e164=cleaned_contact,
+        updated_by=doctor_id,
+        version=max_version + 1,
+        active=True,
+    )
+    db.add(updated)
+    await db.flush()
+    db.add(
+        AuditEvent(
+            correlation_id=updated.id,
+            actor_id=doctor_id,
+            actor_role="doctor",
+            action="doctor_contact_update",
             outcome="updated",
             resource_id=updated.id,
             version=updated.version,

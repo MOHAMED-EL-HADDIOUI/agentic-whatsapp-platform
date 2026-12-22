@@ -3,6 +3,9 @@
 !pyproject.toml
 !src/
 !src/**/*.py
+!src/**/*.html
+!src/**/*.css
+!src/**/*.js
 !migrations/
 !migrations/**/*.py
 !migrations/script.py.mako
