@@ -23,6 +23,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+gcs = ["google-cloud-storage>=2.18,<4"]
 speech = ["faster-whisper>=1.1,<2"]
 dev = [
     "pytest>=8.3,<10",

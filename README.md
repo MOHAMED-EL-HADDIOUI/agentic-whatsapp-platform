@@ -11,7 +11,7 @@
 ![Docker](https://img.shields.io/badge/Docker-Non--Root_UID_10001-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 ![Terraform](https://img.shields.io/badge/Terraform-GCP_Validated-7B42BC?style=for-the-badge&logo=terraform&logoColor=white)
 
-![Local Suite: 231 Passed · 1 Skipped](https://img.shields.io/badge/Local_PostgreSQL_17_Suite-231_Passed_%C2%B7_1_Skipped-10B981?style=flat-square)
+![Local Suite: 233 Passed · 1 Skipped](https://img.shields.io/badge/Local_PostgreSQL_17_Suite-233_Passed_%C2%B7_1_Skipped-10B981?style=flat-square)
 ![Meta Sandbox: Text & PDF Rehearsed](https://img.shields.io/badge/Meta_Sandbox_Rehearsal-Text_%26_PDF_Verified-0EA5E9?style=flat-square)
 ![French STT: faster-whisper Verified](https://img.shields.io/badge/French_STT-faster--whisper_Verified_Locally-6366F1?style=flat-square)
 ![Medical Core: Zero-AI](https://img.shields.io/badge/Medical_Workflow-Zero--AI_Deterministic-F43F5E?style=flat-square)
@@ -125,7 +125,7 @@ flowchart TB
 │       ├── messaging/         # models.py, envelopes.py, ingress.py, processing.py, dispatch.py
 │       ├── orders/            # models.py, language.py, interpretation.py, service.py, persistence.py, handler.py, seed.py
 │       ├── prescriptions/     # models.py, identity.py, auth.py, service.py, persistence.py, handler.py, dispatch.py, manage.py, seed.py
-│       ├── storage/           # pdf.py, store.py
+│       ├── storage/           # pdf.py, store.py, gcs.py
 │       ├── ai/                # provider.py, config.py, chat.py, nvidia.py, tokenrouter.py, speech.py, check.py
 │       ├── audit/             # models.py
 │       └── db/                # base.py, record.py, session.py, health.py
@@ -282,13 +282,24 @@ pip check
 
 | Category | Verified Evidence / Honest Scope |
 | --- | --- |
-| **Implemented & Tested (Offline + PG 17)** | `pytest -q` on disposable PostgreSQL 17: **231 passed, 1 skipped** (186 unit + 45 PG integration; 1 opt-in live smoke skipped). `ruff check .`, `ruff format --check .`, `pip check`, `alembic upgrade head` / `check` / `downgrade 0003` / re-upgrade (`0001`–`0005`), `docker compose config --quiet`, `docker build` (UID `10001`, zero `.pdf`/`.env`), and `terraform -chdir=infra fmt -check -recursive` / `init -backend=false` / `validate`: all **PASS**. |
+| **Implemented & Tested (Offline + PG 17)** | `pytest -q` on disposable PostgreSQL 17: **233 passed, 1 skipped** (188 unit + 45 PG integration; 1 opt-in live smoke skipped). `ruff check .`, `ruff format --check .`, `pip check`, `alembic upgrade head` / `check` / `downgrade 0003` / re-upgrade (`0001`–`0005`), `docker compose config --quiet`, `docker build` (UID `10001`, zero `.pdf`/`.env`), and `terraform -chdir=infra fmt -check -recursive` / `init -backend=false` / `validate`: all **PASS**. |
 | **Local French Speech-to-Text (`faster-whisper`)** | Installed `faster-whisper==1.2.1` (`pip install -e ".[dev,speech]"`) with local `Systran/faster-whisper-base` (int8 CPU) in gitignored `speech-models/fr/`. Verified end-to-end `WhatsAppAudioTranscriber` -> Ogg/Opus -> FFmpeg 16 kHz WAV -> `LocalSpeech.from_model` -> `interpret()` -> deterministic PIOLET calculation (`"Il me faut 7 mètres carrés de plaques standard."` -> `STD`, `3 panels`, `27,60 €`). |
 | **Live Meta WhatsApp Sandbox Rehearsal** *(redacted, synthetic fixtures only)* | Live HTTPS webhook challenge (`GET /webhooks/whatsapp` -> `200 OK`) & `messages` subscription via Meta Cloud API + Cloudflare Tunnel. **Exercise 1 (PIOLET):** `7 m² STD` -> **Devis 1** (`3 pièces STD`, `27,60 €`) -> `5 pièces HYD` -> invalidated Devis 1, rejected stale `Je valide le devis 1`, issued **Devis 2** (`74,00 €`) -> `Je valide le devis 2` -> `"Votre commande est confirmée !"` (`HYD: 12 -> 7`, all 7 replies confirmed `delivered` via 21 Meta status webhooks). **Exercise 2 (Medical P01/P02):** Registered synthetic `P01` and authorized `ordonnance-P01.pdf` via `/api/medical/*`; `bilan-P02.pdf` rejected (`patient_identifier_mismatch`, 0 deliveries); `bilan-P01.pdf` dispatched `prescription.pdf` (`ordonnance-P01.pdf`) in the same thread (`Delivery.status=SENT`, `Outbox.state=delivered`). |
-| **Implemented, Not Live-Verified** | Live NVIDIA / TokenRouter HTTP inference, live handset voice notes over Meta Cloud API transport (local `faster-whisper` Ogg/Opus voice-to-quote pipeline verified offline), and a concrete `google-cloud-storage` SDK implementation of `CloudObjectClient` (`CloudObjectStorage` adapter + protocol is tested with an in-memory fake). |
+| **Implemented, Not Live-Verified** | Live NVIDIA / TokenRouter HTTP inference, live handset voice notes over Meta Cloud API transport (local `faster-whisper` Ogg/Opus voice-to-quote pipeline verified offline), and live GCP bucket writes for `GoogleCloudStorageClient` (`src/predylics/storage/gcs.py` implemented via optional `pip install -e ".[gcs]"` extra and unit-tested with mocked GCS SDK). |
 | **Documented / Proposed** | Cloud Run worker provisioning, Cloud SQL PostgreSQL 17 deployment, Cloud Run migration job, Cloud Monitoring/Alerting setup, Secret Manager initial version bootstrap, `terraform apply`, and manual `deploy.yml` execution. |
 | **Not Implemented** | Formal healthcare regulatory compliance (HDS / GDPR DPIA / HIPAA BAA), OIDC/MFA doctor identity federation, multi-region HA. |
 | **GitHub-Hosted CI Note** | All CI checks passed locally. GitHub Actions run `50868965118` on `main` triggered cleanly but did not start jobs due to a GitHub account billing/spending-limit restriction on private repositories. |
+
+<details>
+<summary><strong>View Redacted Live WhatsApp Sandbox Proof Screenshots (Exercise 1 &amp; Exercise 2)</strong></summary>
+
+<br/>
+
+| Exercise 1 — PIOLET Ordering | Exercise 2 — Medical PDF Vault (Synthetic P01/P02) |
+| --- | --- |
+| ![PIOLET WhatsApp Demo](docs/assets/demo-piolet-whatsapp.png) | ![Medical WhatsApp Demo](docs/assets/demo-medical-whatsapp.png) |
+
+</details>
 
 ![Divider](docs/assets/pulse-divider.svg)
 

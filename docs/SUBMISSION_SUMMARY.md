@@ -44,8 +44,8 @@ Predylics is a modular Python 3.12 / FastAPI / PostgreSQL 17 platform consisting
 
 ## 5. Automated Test, Validation & Live Rehearsal Results
 
-- **Unit tests (`pytest -q --ignore=tests/integration`)**: **186 passed, 1 skipped** (opt-in live smoke test).
-- **PostgreSQL 17 integration tests**: **45 passed** (full suite: **231 passed, 1 skipped, 0 failed**).
+- **Unit tests (`pytest -q --ignore=tests/integration`)**: **188 passed, 1 skipped** (opt-in live smoke test).
+- **PostgreSQL 17 integration tests**: **45 passed** (full suite: **233 passed, 1 skipped, 0 failed**).
 - **Static & dependency checks**: `ruff check .`, `ruff format --check .`, `pip check` — **PASS**.
 - **Migrations**: `alembic upgrade head`, `alembic check` (zero drift), `alembic downgrade 0003`, `alembic upgrade head` — **PASS**.
 - **Docker**: `docker compose config --quiet`, `docker compose --profile simulation config --quiet`, `docker build -t predylics:final-audit .` (UID `10001`, zero `.pdf`/`.env`/dev packages) — **PASS**.
@@ -66,7 +66,7 @@ Predylics is a modular Python 3.12 / FastAPI / PostgreSQL 17 platform consisting
 
 - **Live WhatsApp Cloud API:** **LIVE-REHEARSED (Meta Sandbox — Text & PDF)** — Verified end-to-end for PIOLET text ordering and synthetic P01/P02 PDF dispatch via real Meta Graph API webhooks & outbound calls; automated pytest suite remains offline-mocked (live handset voice note not recorded over Meta transport, though local `faster-whisper` Ogg/Opus voice-to-quote pipeline is verified).
 - **Live NVIDIA / TokenRouter AI:** **NOT RUN** in live rehearsal or automated tests (verified via mocked HTTP and offline config check `predylics.ai.check`).
-- **Concrete GCS SDK client (`google-cloud-storage`):** Not yet installed or wired into `build_storage()`; `CloudObjectStorage` currently implements the verified adapter/protocol over an injected `CloudObjectClient`.
+- **Concrete GCS SDK client (`GoogleCloudStorageClient`):** Implemented in `src/predylics/storage/gcs.py` (optional `[gcs]` extra) and wired into `build_storage()` with mocked SDK unit tests; live GCP bucket access NOT RUN.
 - **GCP Deployment (`terraform apply`):** **NOT RUN** (local validation only; Secret Manager initial versions must be added out-of-band before Cloud Run applies `version = "latest"`).
 - **GitHub-hosted CI execution (`run 50868965118`):** Blocked by the GitHub account's private-repository billing/spending limit (jobs did not start); all equivalent CI commands passed locally.
 - **Regulatory compliance:** No GDPR, HDS, or HIPAA compliance is claimed; synthetic fictional PDFs only.

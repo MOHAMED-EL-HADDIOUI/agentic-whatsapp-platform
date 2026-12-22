@@ -119,3 +119,17 @@ Remember to clear `PREDYLICS_TEST_URL` when finished:
 ```powershell
 Remove-Item Env:PREDYLICS_TEST_URL -ErrorAction SilentlyContinue
 ```
+
+---
+
+## Verified Live Meta WhatsApp Sandbox Evidence (Redacted)
+
+Captured from an end-to-end local rehearsal over Meta WhatsApp Cloud API sandbox (`+1 (555) 201-6486`) using Cloudflare Tunnel, PostgreSQL 17, and synthetic fixtures only (`SIMULATION • SANS VALEUR MÉDICALE`). Personal phone numbers, contacts, and tokens are excluded.
+
+### Exercise 1 — PIOLET Ordering (`7 m² STD` -> `5 HYD` Replacement -> Explicit Confirmation)
+
+![Live Meta WhatsApp Sandbox — PIOLET Ordering](assets/demo-piolet-whatsapp.png)
+
+### Exercise 2 — Medical PDF Automation (`bilan-P01.pdf` -> `prescription.pdf`, `bilan-P02.pdf` Blocked)
+
+![Live Meta WhatsApp Sandbox — Medical PDF Automation](assets/demo-medical-whatsapp.png)

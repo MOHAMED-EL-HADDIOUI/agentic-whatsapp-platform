@@ -237,5 +237,7 @@ def build_storage(
     if settings.medical_storage_backend == "local":
         return LocalPrivateStorage(settings.medical_storage_dir)
     if cloud_client is None:
-        raise StorageError("cloud_client_required")
+        from predylics.storage.gcs import GoogleCloudStorageClient
+
+        cloud_client = GoogleCloudStorageClient()
     return CloudObjectStorage(settings.medical_storage_bucket, cloud_client)

@@ -30,6 +30,6 @@
 
 1. **Real patient data:** Do not process real clinical documents or PHI without formal legal review (WhatsApp Business Policy, GDPR/HDS/HIPAA), signed BAAs/DPAs, patient consent workflows, and retention/deletion automation.
 2. **Doctor identity management:** Replace bearer-token auth with OIDC/MFA (e.g., Identity Platform / Keycloak) and short-lived JWTs with token rotation before production use.
-3. **GCS runtime client:** Wire the concrete `google-cloud-storage` SDK implementation into `CloudObjectStorage` (currently tested via `CloudObjectClient` protocol fake) and enable Cloud KMS CMEK.
+3. **GCS live bucket & CMEK:** Enable Cloud KMS CMEK and run live integration verification of `GoogleCloudStorageClient` (`pip install -e ".[gcs]"`) against the Terraform-provisioned private GCS bucket before production rollout.
 4. **Dependency vulnerability scanning:** Run `pip-audit` / Dependabot continuously on the GitHub repository and pin transitive hashes via a lockfile for production builds.
 5. **Network perimeter:** Place Cloud Armor / WAF and rate limiting in front of Cloud Run if exposing `/webhooks/whatsapp` directly to the internet, and restrict `/api/medical/*` to private VPN / IAP ingress.
