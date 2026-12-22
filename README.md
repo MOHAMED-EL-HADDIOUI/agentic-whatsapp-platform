@@ -15,7 +15,7 @@ This repository implements the technical assessment in [TEST TECHINIQUE.md](TEST
 | --- | --- | --- |
 | Exercise 1 — PIOLET Ordering | [src/predylics/orders/](src/predylics/orders/), [src/predylics/ai/](src/predylics/ai/) | **Implemented and tested** (offline & PostgreSQL 17) |
 | Exercise 2 — Medical Automation | [src/predylics/prescriptions/](src/predylics/prescriptions/), [src/predylics/storage/](src/predylics/storage/), [src/predylics/api/medical.py](src/predylics/api/medical.py) | **Implemented and tested** (offline & PostgreSQL 17) |
-| WhatsApp Cloud API Adapter | [src/predylics/whatsapp/](src/predylics/whatsapp/), [src/predylics/api/webhook.py](src/predylics/api/webhook.py) | **Implemented; verified with mocked Graph API** (live NOT RUN) |
+| WhatsApp Cloud API Adapter | [src/predylics/whatsapp/](src/predylics/whatsapp/), [src/predylics/api/webhook.py](src/predylics/api/webhook.py) | **Implemented & live-rehearsed** (Meta sandbox + mocked Graph API tests) |
 | Production Docker Hardening | [Dockerfile](Dockerfile), [.dockerignore](.dockerignore), [compose.yaml](compose.yaml) | **Implemented and tested** (`docker build` verified) |
 | GCP Terraform Foundation | [infra/main.tf](infra/main.tf), [infra/variables.tf](infra/variables.tf), [infra/outputs.tf](infra/outputs.tf), [infra/versions.tf](infra/versions.tf) | **Implemented and validated** (`terraform apply` NOT RUN) |
 | GitHub Actions CI/CD | [.github/workflows/ci.yml](.github/workflows/ci.yml), [.github/workflows/deploy.yml](.github/workflows/deploy.yml) | **Implemented** (manual deploy NOT RUN) |
@@ -240,15 +240,19 @@ try { python -m predylics.whatsapp.smoke --send } finally { Remove-Item Env:WHAT
 
 ## 12. Verification Status & Honest Classification
 
-### Verified in Phase 2.8 (Local Disposable PostgreSQL 17, Docker & Terraform)
+### Verified in Phase 2.8–2.9 + Live Meta WhatsApp Sandbox Rehearsal
 
-- **Implemented and tested:**
+- **Implemented and tested (offline + PostgreSQL 17):**
   - `pytest -q` (disposable PostgreSQL 17): **226 passed, 1 skipped** (182 unit + 44 PostgreSQL integration tests; 1 opt-in live smoke test skipped).
   - `ruff check .`, `ruff format --check .`, `pip check`: **PASS**.
   - `alembic upgrade head`, `alembic check`, `alembic downgrade 0003`, `alembic upgrade head`: **PASS**.
   - `docker compose config --quiet`, `docker build`: **PASS** (verified non-root UID `10001` and zero `.pdf`/`.env` files in image).
   - `terraform -chdir=infra fmt -check -recursive`, `init -backend=false`, `validate`: **PASS**.
-- **Implemented but not live-verified / incomplete for cloud runtime:** Live Meta WhatsApp Cloud API delivery, live NVIDIA/TokenRouter inference, local `faster-whisper` French model weights, and a concrete `google-cloud-storage` SDK implementation of `CloudObjectClient` (only the `CloudObjectStorage` adapter + protocol is implemented and tested with an in-memory fake).
+- **Live Meta WhatsApp Cloud API Sandbox Rehearsal (Redacted, Synthetic Fixtures Only):**
+  - Verified live HTTPS webhook challenge (`GET /webhooks/whatsapp` -> `200 OK`) and `whatsapp_business_account` `messages` subscription via Meta Cloud API + Cloudflare Tunnel.
+  - **PIOLET (Exercise 1):** Texted `Il me faut 7 m² de plaques standard` -> received **Devis 1** (`3 pièces STD`, `27,60 €`); changed to `5 pièces HYD` -> invalidated Devis 1, rejected stale `Je valide le devis 1` and user-injected price text, issued **Devis 2** (`5 pièces HYD`, `74,00 €`); confirmed `Je valide le devis 2` -> received `Votre commande est confirmée !` (`HYD: 12 -> 7`, `STD: 40`, 1 order/reservation, all 7 outbound replies confirmed `delivered` via 21 live Meta status webhook receipts).
+  - **Medical PDF Automation (Exercise 2 — synthetic P01/P02 only):** Registered synthetic patient `P01`, uploaded (`pending`) and explicitly authorized `ordonnance-P01.pdf` through `/api/medical/*`. Sent `bilan-P02.pdf` over WhatsApp -> downloaded from Meta Graph API, rejected deterministically (`identity_match=rejected`, `reason=patient_identifier_mismatch`, 0 deliveries). Sent `bilan-P01.pdf` -> matched `P01`, uploaded & sent `prescription.pdf` (`ordonnance-P01.pdf`) back in the same WhatsApp thread (`Delivery.status=SENT`, `Outbox.state=delivered`, 1 receipt, 1 delivery).
+- **Implemented but not live-verified:** Live NVIDIA/TokenRouter inference, local `faster-whisper` French model weights, live WhatsApp audio notes, and a concrete `google-cloud-storage` SDK implementation of `CloudObjectClient` (only the `CloudObjectStorage` adapter + protocol is implemented and tested with an in-memory fake).
 - **Documented / proposed:** Cloud Run worker provisioning, Cloud SQL PostgreSQL 17 deployment, Cloud Run migration job, Cloud Monitoring/Alerting setup, Secret Manager version bootstrap, and manual `deploy.yml` execution.
 - **Not implemented:** Formal healthcare regulatory compliance (HDS/GDPR/HIPAA), OIDC/MFA doctor identity federation, multi-region HA.
 - **GitHub-hosted CI note:** All CI checks passed locally. GitHub Actions run `50868965118` on `main` triggered cleanly but did not start jobs due to a GitHub account billing/spending-limit restriction on private repositories.
