@@ -68,7 +68,7 @@ flowchart LR
    - `MESSAGE_ENCRYPTION_KEY`
    - `POSTGRES_PASSWORD`
    - Optional (only when `enable_nvidia_ai=true` or `enable_tokenrouter_ai=true`): `NVIDIA_API_KEY`, `TOKENROUTER_API_KEY`
-6. Before activating `MEDICAL_STORAGE_BACKEND=gcs` on Cloud Run, add a concrete `google-cloud-storage` SDK implementation of `CloudObjectClient` to `predylics.storage.store.build_storage()` (only the `CloudObjectStorage` adapter and protocol are currently implemented and tested with an in-memory fake).
+6. `MEDICAL_STORAGE_BACKEND=gcs` is wired to `GoogleCloudStorageClient` (`src/predylics/storage/gcs.py`), which is installed in the production `Dockerfile` via `".[gcs]"` and uses Application Default Credentials (Cloud Run runtime service account). Run a live staging verification against the provisioned private bucket before production traffic (live GCP bucket access has NOT been executed).
 
 ### Terraform Workflow (`infra/`)
 

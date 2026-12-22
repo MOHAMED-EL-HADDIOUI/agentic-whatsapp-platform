@@ -307,6 +307,7 @@ pip check
 
 | Document | Focus |
 | --- | --- |
+| [Final Acceptance Audit](docs/FINAL_ACCEPTANCE_AUDIT.md) | Independent evidence-based acceptance report and full requirements traceability matrix |
 | [Submission Summary](docs/SUBMISSION_SUMMARY.md) | Concise executive & technical overview for evaluation |
 | [Requirements Traceability](docs/REQUIREMENTS_TRACEABILITY.md) | Requirement-by-requirement mapping from [TEST TECHINIQUE.md](TEST%20TECHINIQUE.md) to code & tests |
 | [Demo Guide](docs/DEMO_GUIDE.md) | Reproducible local demonstrations for PIOLET, medical vault, duplicates, `UNKNOWN`, and webhook security |

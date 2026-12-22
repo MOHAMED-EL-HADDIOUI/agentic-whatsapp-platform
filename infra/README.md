@@ -30,7 +30,7 @@ terraform -chdir=infra validate
 
 ## Proposed Secret Manager Bootstrap & Plan Commands (Not Executed)
 
-> **Important:** `infra/main.tf` intentionally creates Secret Manager **secret containers only** (no `google_secret_manager_secret_version` resources) so secret values never enter Git or Terraform state. Because Cloud Run references `version = "latest"`, initial secret versions must exist before Cloud Run creates its first revision. Also note that `MEDICAL_STORAGE_BACKEND = "gcs"` requires wiring a concrete `google-cloud-storage` implementation of `CloudObjectClient` into `predylics.storage.store.build_storage()` before production medical uploads are enabled on Cloud Run.
+> **Important:** `infra/main.tf` intentionally creates Secret Manager **secret containers only** (no `google_secret_manager_secret_version` resources) so secret values never enter Git or Terraform state. Because Cloud Run references `version = "latest"`, initial secret versions must exist before Cloud Run creates its first revision. The production `Dockerfile` installs `".[gcs]"` (`google-cloud-storage`) and wires `GoogleCloudStorageClient` when `MEDICAL_STORAGE_BACKEND = "gcs"`; live GCP bucket verification remains NOT RUN until applied to a real GCP project.
 
 Two-step bootstrap sequence for a real GCP project:
 

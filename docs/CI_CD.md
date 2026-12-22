@@ -27,7 +27,7 @@ flowchart LR
 | `unit` | `quality` | `pytest -q --ignore=tests/integration` | Fails on any unit test failure; opt-in live test stays skipped. |
 | `integration` | `quality` | `postgres:17-bookworm` service container, `alembic upgrade head`, `alembic check`, `alembic downgrade 0003`, `alembic upgrade head`, `pytest -q tests/integration` | Fails on migration drift, rollback error, or any PostgreSQL integration test failure. |
 | `terraform` | — | `terraform -chdir=infra fmt -check -recursive`, `init -backend=false`, `validate` | Fails on unformatted HCL or invalid GCP resource configuration. |
-| `docker` | `unit`, `integration`, `terraform` | `docker compose config --quiet`, `docker build -t predylics:ci .`, verify container UID `10001` and zero `.pdf`/`.env` files in `/app` | Fails if build breaks, runs as root, or leaks fixtures/secrets into image layers. |
+| `docker` | `unit`, `integration`, `terraform` | `docker compose config --quiet`, `docker build -t predylics:ci .`, verify container UID `10001`, `from google.cloud import storage` import, and zero `.pdf`/`.env` files in `/app` | Fails if build breaks, GCS SDK is missing, container runs as root, or fixtures/secrets leak into image layers. |
 
 ## 2. Manual Deployment Workflow (`.github/workflows/deploy.yml`)
 
